@@ -40,7 +40,7 @@ public sealed record TestNode
 
     [property: JsonPropertyName("time.duration-ms")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    double? DurationMilliseconds = null),
+    double? DurationMilliseconds = null,
 
     [property: JsonPropertyName("error.message")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
