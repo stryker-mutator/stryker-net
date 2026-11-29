@@ -561,7 +561,7 @@
           "Microsoft.Extensions.DependencyInjection": "[10.0.15, )",
           "NuGet.Protocol": "[8.0.0, )",
           "YamlDotNet": "[18.1.0, )",
-          "stryker": "[5.1.0, )"
+          "stryker": "[5.2.0, )"
         }
       },
       "stryker": {
@@ -584,20 +584,20 @@
           "Microsoft.Web.LibraryManager.Build": "[3.0.114, )",
           "Mono.Cecil": "[0.11.6, )",
           "NuGet.Frameworks": "[8.0.0, )",
-          "Serilog": "[4.4.0, )",
+          "Serilog": "[4.4.1, )",
           "Serilog.Extensions.Logging": "[10.0.0, )",
           "Serilog.Extensions.Logging.File": "[3.0.0, )",
           "Serilog.Sinks.Console": "[6.1.1, )",
           "ShellProgressBar": "[5.2.0, )",
           "Spectre.Console": "[0.57.2, )",
-          "Stryker.Abstractions": "[5.1.0, )",
-          "Stryker.Configuration": "[5.1.0, )",
+          "Stryker.Abstractions": "[5.2.0, )",
+          "Stryker.Configuration": "[5.2.0, )",
           "Stryker.Regex.Parser": "[1.0.0, )",
-          "Stryker.RegexMutators": "[5.1.0, )",
-          "Stryker.Solutions": "[5.1.0, )",
-          "Stryker.TestRunner.MicrosoftTestPlatform": "[5.1.0, )",
-          "Stryker.TestRunner.VsTest": "[5.1.0, )",
-          "Stryker.Utilities": "[5.1.0, )",
+          "Stryker.RegexMutators": "[5.2.0, )",
+          "Stryker.Solutions": "[5.2.0, )",
+          "Stryker.TestRunner.MicrosoftTestPlatform": "[5.2.0, )",
+          "Stryker.TestRunner.VsTest": "[5.2.0, )",
+          "Stryker.Utilities": "[5.2.0, )",
           "TestableIO.System.IO.Abstractions.Wrappers": "[23.1.0, )"
         }
       },
@@ -609,7 +609,7 @@
           "Microsoft.CodeAnalysis.CSharp": "[5.12.0, )",
           "Microsoft.CodeAnalysis.Common": "[5.12.0, )",
           "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
-          "Serilog": "[4.4.0, )",
+          "Serilog": "[4.4.1, )",
           "TestableIO.System.IO.Abstractions.Wrappers": "[23.1.0, )"
         }
       },
@@ -619,9 +619,9 @@
           "DotNet.Glob": "[3.1.3, )",
           "Microsoft.CodeAnalysis.CSharp": "[5.12.0, )",
           "Microsoft.CodeAnalysis.Common": "[5.12.0, )",
-          "Serilog": "[4.4.0, )",
-          "Stryker.Abstractions": "[5.1.0, )",
-          "Stryker.Utilities": "[5.1.0, )"
+          "Serilog": "[4.4.1, )",
+          "Stryker.Abstractions": "[5.2.0, )",
+          "Stryker.Utilities": "[5.2.0, )"
         }
       },
       "stryker.datacollector": {
@@ -641,14 +641,14 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.VisualStudio.SolutionPersistence": "[1.0.52, )",
-          "Stryker.Utilities": "[5.1.0, )"
+          "Stryker.Utilities": "[5.2.0, )"
         }
       },
       "stryker.testrunner": {
         "type": "Project",
         "dependencies": {
           "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
-          "Stryker.Abstractions": "[5.1.0, )"
+          "Stryker.Abstractions": "[5.2.0, )"
         }
       },
       "stryker.testrunner.microsofttestplatform": {
@@ -656,8 +656,8 @@
         "dependencies": {
           "CliWrap": "[3.10.5, )",
           "Microsoft.Testing.Platform.ServerMode.Client.Sources": "[2.5.3, )",
-          "Stryker.TestRunner": "[5.1.0, )",
-          "Stryker.Utilities": "[5.1.0, )"
+          "Stryker.TestRunner": "[5.2.0, )",
+          "Stryker.Utilities": "[5.2.0, )"
         }
       },
       "stryker.testrunner.vstest": {
@@ -668,10 +668,10 @@
           "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
           "Microsoft.TestPlatform.Portable": "[18.12.0, )",
           "Microsoft.TestPlatform.TranslationLayer": "[18.12.0, )",
-          "Stryker.Abstractions": "[5.1.0, )",
-          "Stryker.DataCollector": "[5.1.0, )",
-          "Stryker.TestRunner": "[5.1.0, )",
-          "Stryker.Utilities": "[5.1.0, )",
+          "Stryker.Abstractions": "[5.2.0, )",
+          "Stryker.DataCollector": "[5.2.0, )",
+          "Stryker.TestRunner": "[5.2.0, )",
+          "Stryker.Utilities": "[5.2.0, )",
           "TestableIO.System.IO.Abstractions.Wrappers": "[23.1.0, )"
         }
       },
@@ -684,7 +684,7 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )",
           "Mono.Cecil": "[0.11.6, )",
           "ResXResourceReader.NetStandard": "[1.3.0, )",
-          "Stryker.Abstractions": "[5.1.0, )"
+          "Stryker.Abstractions": "[5.2.0, )"
         }
       },
       "AWSSDK.S3": {
@@ -903,9 +903,9 @@
       },
       "Serilog": {
         "type": "CentralTransitive",
-        "requested": "[4.4.0, )",
-        "resolved": "4.4.0",
-        "contentHash": "ZC6Le3rr4TVJJjS4KsQAesxeF1EhW9qcZmmG7eP5Y2G3+gTGkJEUXkq4+tZNPtyp05I0wWOxnIjwtxFweJsObw=="
+        "requested": "[4.4.1, )",
+        "resolved": "4.4.1",
+        "contentHash": "tHAtWZZYxlkbgil6fptT4ehPwtIFB1C7gNGqweY/G6xYyNZ1+stsHGi7QpMwFpPx2p2VJzUJ0hIKwRKYVt0S0w=="
       },
       "Serilog.Extensions.Logging": {
         "type": "CentralTransitive",
