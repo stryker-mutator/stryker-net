@@ -215,7 +215,7 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )",
           "Mono.Cecil": "[0.11.6, )",
           "ResXResourceReader.NetStandard": "[1.3.0, )",
-          "Stryker.Abstractions": "[5.1.0, )"
+          "Stryker.Abstractions": "[5.2.0, )"
         }
       },
       "Buildalyzer": {
