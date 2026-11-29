@@ -12,25 +12,14 @@ public class ArrayCreationMutator : MutatorBase<ExpressionSyntax>
 
     public override IEnumerable<Mutation> ApplyMutations(ExpressionSyntax node, SemanticModel semanticModel)
     {
+        ExpressionSyntax replacement = null;
         switch (node)
         {
             case StackAllocArrayCreationExpressionSyntax { Initializer.Expressions.Count: > 0 } stackAllocArray:
-                yield return new Mutation
-                {
-                    OriginalNode = stackAllocArray,
-                    ReplacementNode = stackAllocArray.ReplaceNode(stackAllocArray.Initializer, SyntaxFactory.InitializerExpression(SyntaxKind.ArrayInitializerExpression)),
-                    DisplayName = "Array initializer mutation",
-                    Type = Mutator.Initializer
-                };
+                replacement = stackAllocArray.WithInitializer(SyntaxFactory.InitializerExpression(SyntaxKind.ArrayInitializerExpression));
                 break;
             case ArrayCreationExpressionSyntax { Initializer.Expressions.Count: > 0 } arrayCreationNode:
-                yield return new Mutation
-                {
-                    OriginalNode = arrayCreationNode,
-                    ReplacementNode = arrayCreationNode.ReplaceNode(arrayCreationNode.Initializer, SyntaxFactory.InitializerExpression(SyntaxKind.ArrayInitializerExpression)),
-                    DisplayName = "Array initializer mutation",
-                    Type = Mutator.Initializer
-                };
+                replacement = arrayCreationNode.WithInitializer(SyntaxFactory.InitializerExpression(SyntaxKind.ArrayInitializerExpression));
                 break;
             // Implicit arrays (e.g. `new[]{1, 2}`) carry no explicit element type, so the mutant is
             // built by resolving the type via the SemanticModel and *parsing* an explicit empty array.
@@ -41,23 +30,26 @@ public class ArrayCreationMutator : MutatorBase<ExpressionSyntax>
             // type contains an anonymous type (directly, or nested in an array/tuple/generic/containing
             // type), and error types, are skipped: neither can be written explicitly in C#.
             case ImplicitArrayCreationExpressionSyntax { Initializer.Expressions.Count: > 0 } implicitArray
-                when semanticModel != null
-                    && semanticModel.GetTypeInfo(implicitArray).Type is IArrayTypeSymbol arrayType
-                    && arrayType.ElementType.TypeKind != TypeKind.Error
-                    && !ContainsAnonymousType(arrayType.ElementType):
+                when (semanticModel?.GetTypeInfo(implicitArray).Type is IArrayTypeSymbol arrayType
+                      && arrayType.ElementType.TypeKind != TypeKind.Error
+                      && !ContainsAnonymousType(arrayType.ElementType)):
                 var elementTypeDisplay = arrayType.ElementType.ToMinimalDisplayString(semanticModel, implicitArray.SpanStart);
-                var replacement = SyntaxFactory.ParseExpression($"new {elementTypeDisplay}[] {{}}")
+                replacement = SyntaxFactory.ParseExpression($"new {elementTypeDisplay}[] {{}}")
                     .WithLeadingTrivia(implicitArray.GetLeadingTrivia())
                     .WithTrailingTrivia(implicitArray.GetTrailingTrivia());
-                yield return new Mutation
-                {
-                    OriginalNode = implicitArray,
-                    ReplacementNode = replacement,
-                    DisplayName = "Array initializer mutation",
-                    Type = Mutator.Initializer
-                };
                 break;
         }
+        if (replacement is not null)
+        {
+            return
+            [new Mutation {
+                OriginalNode = node,
+                ReplacementNode = replacement,
+                DisplayName = "Array initializer mutation",
+                Type = Mutator.Initializer
+            }];
+        }
+        return [];
     }
 
     /// <summary>
