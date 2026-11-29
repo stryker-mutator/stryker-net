@@ -4,95 +4,83 @@ sidebar_position: 60
 custom_edit_url: https://github.com/stryker-mutator/stryker-net/edit/master/docs/technical-reference/mtp-mutant-activation.md
 ---
 
-This page explains how a mutant is turned on and off while tests run on the Microsoft Testing
-Platform (`--test-runner mtp`), and why the code that does it is written the way it is. It is aimed
-at contributors working on `MutantControl` or the MTP test runner. The MTP runner is in preview, see
-[test-runner](../configuration.md#test-runner-string).
+This page explains how Stryker tells your tests which mutant to run when you use the Microsoft Testing
+Platform (`--test-runner mtp`, currently in preview, see
+[test-runner](../configuration.md#test-runner-string)), and why it does this with a memory-mapped file.
+You do not need to know the Stryker code to follow it.
 
-## The problem: one host for all mutants
+## The problem
 
-Stryker instruments every mutable expression in the target assembly:
+Stryker places all mutants in your code at once. Every mutated spot checks whether its own mutant is the
+active one, and only then does the mutated behavior:
 
 ```csharp
-// source
+// original
 var total = a + b;
 
 // instrumented: mutant 3 replaces + with -
 var total = (Stryker.MutantControl.IsActive(3) ? a - b : a + b);
 ```
 
-All mutants live in the same build. Exactly one of them is active at a time, and `IsActive(3)`
-answers "is mutant 3 the active one?".
+Stryker has to test hundreds of mutants, one after the other. Starting the test process is slow, so the
+MTP runner starts it **once** and reuses it for all of them. But then Stryker needs a way to tell a
+process that is already running: "mutant 7 is the active one now". An environment variable doesn't work,
+because it can only be set when a process starts.
 
-The VsTest runner runs each mutant in its own test session and passes the active id in through an
-environment variable that the test host reads once. The MTP runner does not: it starts one test host
-per test assembly, keeps it alive, and runs hundreds of mutant runs inside it, because host startup
-is the dominant cost of a mutation session. A reused host never reloads its assemblies and never
-re-runs its static initializers, so nothing happens in the test process at the moment the runner
-switches mutants.
+## The solution: a number in shared memory
 
-The runner therefore needs a way to publish "mutant 7 is active now" to a process it cannot restart,
-and the test process needs to pick that value up **from inside every mutated expression, on every
-test thread**. That is the whole design: a 4-byte shared value, read as cheaply as a memory read can
-be.
+A memory-mapped file is a file that the operating system makes available as memory. When two processes
+map the same file, they see **the same memory**: when one writes a number, the other can read it
+immediately.
 
-## The flow
+Stryker uses a tiny file of just 4 bytes, enough for one number, and maps it in both Stryker and the
+test process:
 
-```
-Stryker process                          test host process (reused for every mutant run)
----------------                          ----------------------------------------------
-create temp file stryker-mutant-<run>.txt  (4 bytes, initial value -1)
-start test host with
-  STRYKER_MUTANT_FILE=<path>  --------->  MutantControl maps the file and caches
-                                          the view address, once
-write id 7 into the file     --------->   first IsActive() after this sees 7
-run the covering tests                    IsActive(id) is a compare: id == 7
-collect results
-write id 8 into the file     --------->   next IsActive() sees 8
-run the covering tests
-...
-```
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Stryker
+    participant M as Shared number
+    participant T as Test process<br/>(started once)
 
-Concretely:
+    S->>T: start the test process, share the number with it
 
-1. `MicrosoftTestingPlatformRunner` creates a 4-byte file in the temp directory, named after the
-   process id, the runner id and a nonce, so parallel Stryker runs cannot collide. It writes `-1`
-   (no mutant active) before the host starts, and hands the host the path through
-   `STRYKER_MUTANT_FILE`.
-2. Both sides open the same file with `FileShare.ReadWrite` and map it with
-   `MemoryMappedFile.CreateFromFile(stream, mapName: null, size: 4, ...)`. A file-backed map (no map
-   name) is used because named maps are Windows-only.
-3. For each mutant run, `RunAllTestsAsync` writes the mutant id into the mapped bytes and flushes it,
-   then runs the tests that cover that mutant. `-1` means "no mutation", which is how the initial run
-   and the coverage runs are executed. The MTP runner tests one mutant per run; it does not combine
-   mutants in a single run.
-4. In the host, `MutantControl.IsActive` reads the current id and compares it with the id of the
-   expression being executed.
-
-The mapping is the point: the runner's write lands in pages the test host has mapped, so the host
-sees the new value with no file I/O, no reload and no restart.
-
-## Why `IsActive` reads a cached address
-
-`IsActive` is the hottest function in a mutation session. A loop that runs a million times with eight
-mutated expressions calls it eight million times, from every thread the test framework uses. Anything
-`IsActive` does per call is multiplied by that.
-
-Reading through the accessor looks natural and is not cheap:
-
-```csharp
-// 11 ns single threaded, ~11,000 ns with 16 threads
-int id = ((MemoryMappedViewAccessor)_mutantAccessor).ReadInt32(0);
+    loop for every mutant
+        S->>M: write the mutant number (e.g. 7)
+        S->>T: run the tests for this mutant
+        Note over T: every mutated spot reads the number<br/>and compares it with its own mutant
+        T-->>S: test results
+    end
 ```
 
-`MemoryMappedViewAccessor.ReadInt32` is not a memory read. It is a short synchronized transaction: it
-takes the view's `SafeBuffer` reader lock and a ref-count on the mapped handle, reads four bytes, then
-releases both. The ref-count and the lock are one shared word in one shared object, so every test
-thread in the process interlocks on it at every mutated expression. Measured cost grows with thread
-count the way a contended interlocked word does. See
-[issue #3915](https://github.com/stryker-mutator/stryker-net/issues/3915).
+Stryker writes the number, the tests read it. Nothing is restarted and no message is sent.
 
-The design that is used instead looks the address up **once** and caches it:
+### Where the file lives
+
+The shared file is a normal file in the operating system's temporary folder, named
+`stryker-mutant-<unique id>.txt`. The unique id is made from the Stryker process, the runner and a random
+part, so two Stryker runs on the same machine never share a file. The file is only a *backing store* for
+the shared memory: the number is not read from disk on every check, both sides read it from memory.
+
+Stryker tells the test process where to find the file through an environment variable
+(`STRYKER_MUTANT_FILE`) when it starts it. Before any mutant is tested, the file contains `-1`, which
+means "no mutant active". That value is used for the initial test run and the coverage runs. We use a
+file-backed mapping rather than a named one because named memory mappings only exist on Windows, and
+Stryker also runs on Linux and macOS.
+
+## Why this is efficient
+
+- **One start-up.** The slow part, starting the test process, happens once instead of once per mutant.
+- **Cheap switching.** Changing the active mutant is a single write to memory.
+- **Cheap checking.** The check runs at every mutated spot, every time it executes, on every test
+  thread. That can be millions of times, so it must be about as cheap as reading a variable.
+
+The convenient .NET way to read a memory-mapped file takes a short lock on every read. With many test
+threads running in parallel they all wait for each other, and the tests slow down dramatically. Stryker
+avoids this by looking up where the number lives once and then reading it directly. That makes the check
+roughly a thousand times cheaper when many threads are involved.
+
+The design that is used to look up the memory-mapped file's address **once** and caches it:
 
 ```csharp
 // once, under _mutantMmfLock
@@ -106,97 +94,58 @@ _mutantMmfReady = true;   // volatile field, written after the address
 int id = Marshal.ReadInt32(_mutantViewAddress);
 ```
 
-No lock, no ref-count, no shared writable state, no syscall. Threads only ever read the address, so
-the cost is flat with thread count.
+This is more than a speed-up. Slower tests can hit their timeout, and Stryker counts a timeout as a
+detected mutant. In one project this made the mutation score look like 60% instead of 37%
+([issue #3915](https://github.com/stryker-mutator/stryker-net/issues/3915)).
 
-Measured on Apple Silicon (14 cores, .NET 10), nanoseconds per `IsActive` call inside a hot loop with
-eight instrumented expressions, at 1 / 8 / 16 parallel threads. The last row is the fallback read
-measured on its own. The order of magnitude is the point:
+## The relay file: reporting coverage back
 
-| what `IsActive` does per call | 1 thread | 8 threads | 16 threads |
-| --- | ---: | ---: | ---: |
-| nothing (the same loop, unmutated) | 1.0 ns | 0.3 ns | 0.3 ns |
-| compare against a static field (the VsTest shape) | 2.6 ns | 0.5 ns | 0.4 ns |
-| mapped address + compare (today's MTP shape) | 5.0 ns | 1.0 ns | 0.7 ns |
-| `MemoryMappedViewAccessor.ReadInt32` | 8.0 ns | 385 ns | 690 ns |
-| `File.ReadAllBytes` (mapping unavailable) | 101,000 ns | 226,000 ns | 456,000 ns |
+Before mutating, Stryker needs to know which tests execute which mutants, so it can run only the tests
+that matter for each mutant. In this phase the information travels the other way: from the test process
+back to Stryker. Because the test process stays alive, Stryker needs a way to say "the test that just
+ran is finished, hand me what it covered", without restarting anything.
 
-In a real run on a repro project, the accessor-based read measured ~1,280 ns per mutated expression
-inside the test host, against ~37 ns for the cached-address read - and it turned nine surviving
-mutants into timeouts, which inflated the reported mutation score from 37% to 60%, because a timeout
-counts as detected.
+This is what the **relay file** is for. It is a second small shared-memory file (8 bytes) in the same
+temporary folder, named `stryker-epoch-<unique id>-<assembly>.txt`. It holds two numbers: a *request*
+counter and an *acknowledgement* counter. The exchange after every test is:
 
-## Why the ref is never released
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Stryker
+    participant R as Relay file<br/>(request + acknowledgement)
+    participant T as Test process<br/>(background thread)
+    participant C as Coverage file
 
-`DangerousAddRef` and `DangerousRelease` are a pair, and the ref-count is what keeps the mapping
-alive: when it drops to zero and the handle is disposed or finalized, the OS **unmaps the pages**.
+    S->>R: raise the request counter by one
+    T->>R: notices the new request (it checks regularly)
+    T->>C: write which mutants this test covered, then reset
+    T->>R: set the acknowledgement to the request number
+    S->>R: sees the acknowledgement
+    S->>C: read the coverage
+```
 
-The cached address outlives the setup call: `IsActive` dereferences it for the life of the test host.
-The ref taken in `CreateMutantMmf` is the only thing guaranteeing those pages are still mapped at that
-moment. Releasing it would leave a stored pointer into memory that may be gone, and the next read from
-a test thread would crash the host.
+A few details:
 
-So it is a deliberate root reference, not a missing `Dispose`: the address and the ref live exactly as
-long as each other, i.e. as long as the process. The invariant for anyone touching this code is
-**the accessor must never be disposed while the process lives**. A unit test that inspects these
-statics has to release the ref and dispose the accessor itself before it can delete the temp file.
+- Stryker only reads the coverage file after the acknowledgement arrives, so it never reads a half
+  written file.
+- The test process checks the relay file from a small background thread, outside the mutant check, so
+  `IsActive` itself stays cheap.
+- There is one relay and one coverage file per mutated assembly, because every assembly gets its own copy
+  of the injected helper. Stryker sends the request to all of them and waits until all of them have
+  answered.
+- The test process regularly checks the file instead of waiting on a signal, because named
+  synchronization objects are unreliable on Linux and macOS.
 
-The "Dangerous" in the API name is that same warning: you step outside the safe-handle rules, so
-keeping the handle alive is your job.
+## For contributors
 
-Publishing the address to other threads is handled by ordering: setup runs under `_mutantMmfLock` (so
-test threads arriving at once create exactly one mapping), the address is written **before**
-`_mutantMmfReady`, and `_mutantMmfReady` is `volatile` - a volatile read is an acquire in .NET, so a
-thread that sees `ready == true` also sees the address.
-
-## Two smaller details
-
-- `ActiveMutant` is updated **only when the runner switched mutants**. Writing the same static field
-  from every thread on every call bounces its cache line between cores for no reason; the compare
-  that skips the write is free.
-- The first call pays for the mapping, and the file path is cached. If memory mapping is unavailable,
-  `MutantControl` falls back to reading the file on every call. That is correct, ~100 µs per mutated
-  expression, and silent. Treat that path as a red flag: if a run lands on it, the right answer is to
-  make mapping work, not to accept the slowdown.
-
-## Rules for this code
-
-`MutantControl.IsActive` is a hot path by construction. It must stay a compare of a value that is
-already in the process.
-
-- No locks, no file I/O, no `SafeBuffer` accessor calls, no allocation, no dictionary lookup.
-- No cached copy of the mutant id with a TTL, and no event-based push: the runner cannot know that a
-  host has observed the value, so any scheme that stops reading the shared page races the start of the
-  next run.
-- `MutantControl` is injected into user projects, so it is restricted to C# 2.0 language features:
-  fully qualified `System.*` types, no `var`, no lambdas, no LINQ.
-- Anything that needs to wait, poll, decode text, or take a lock belongs on a background thread
-  (`EpochPollerLoop`) rather than inside `IsActive`.
-
-A regression here is invisible to unit tests, which is why a hot-loop timing guard is worth having in
-CI: instrumented hot loop with several threads, field-compare shape under a couple of ns per call,
-mapped read under a couple of tens of ns per call.
-
-## The other direction: coverage
-
-Coverage travels from host to runner through files as well, and it is not on the hot path.
-`STRYKER_COVERAGE_FILE` names the file a copy of `MutantControl` flushes its covered mutant ids to.
-Because a host loads one copy of the class per mutated assembly, the file name is suffixed per copy.
-For per-test capture, an 8-byte mapped relay (`STRYKER_COVERAGE_EPOCH_FILE`) carries a request counter
-at offset 0 and an ack at offset 4: the runner bumps the request after each test, the host's poller
-thread flushes and resets coverage and writes the ack, and the runner only reads the coverage file
-once every relay acknowledged. Polling is used rather than named synchronization primitives because
-those are unreliable on Unix.
-
-`IsActive` pays for none of that: in coverage mode it registers coverage and returns `false` (no
-mutation is active during a coverage run).
+The check in `MutantControl.IsActive` is the hottest code in a mutation run. Keep it a plain comparison:
+no locks, no file access, no allocations. The memory mapping must stay open for as long as the test
+process lives, because the check reads from it directly.
 
 ## Related code
 
-- [MutantControl.cs](https://github.com/stryker-mutator/stryker-net/blob/master/src/Stryker.Core/Stryker.Core/InjectedHelpers/MutantControl.cs)
-  - the injected helper: `IsActive`, `TryReadMutantFromFile`, `CreateMutantMmf`, the epoch poller.
-- [MicrosoftTestingPlatformRunner.cs](https://github.com/stryker-mutator/stryker-net/blob/master/src/Stryker.TestRunner.MicrosoftTestPlatform/MicrosoftTestingPlatformRunner.cs)
-  - `WriteMutantIdToFile`, `BuildEnvironmentVariables`, `RunAllTestsAsync`, the epoch relay
-    (`InitializeEpochFile`, `WaitForAllEpochAcksAsync`).
-- [ConditionalInstrumentationEngine.cs](https://github.com/stryker-mutator/stryker-net/blob/master/src/Stryker.Core/Stryker.Core/Instrumentation/ConditionalInstrumentationEngine.cs)
-  - the code shape `IsActive` is called from.
+- [MutantControl.cs](https://github.com/stryker-mutator/stryker-net/blob/master/src/Stryker.Core/Stryker.Core/InjectedHelpers/MutantControl.cs):
+  the helper injected into the project under test.
+- [MicrosoftTestingPlatformRunner.cs](https://github.com/stryker-mutator/stryker-net/blob/master/src/Stryker.TestRunner.MicrosoftTestPlatform/MicrosoftTestingPlatformRunner.cs):
+  the runner that writes the mutant number and starts the tests.
