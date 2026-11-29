@@ -232,6 +232,7 @@ public class ValidateStrykerResults
 
         CheckReportMutants(report, total: 11, ignored: 2, survived: 5, killed: 4, timeout: 0, nocoverage: 0);
         CheckReportTestCounts(report, total: 3);
+
     }
 
     [Fact]
