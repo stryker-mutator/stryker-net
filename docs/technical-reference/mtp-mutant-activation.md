@@ -78,7 +78,7 @@ Stryker also runs on Linux and macOS.
 The convenient .NET way to read a memory-mapped file takes a short lock on every read. With many test
 threads running in parallel they all wait for each other, and the tests slow down dramatically. Stryker
 avoids this by looking up where the number lives once and then reading it directly. That makes the check
-roughly a thousand times cheaper when many threads are involved.
+substantially cheaper when many threads are involved.
 
 The design that is used to look up the memory-mapped file's address **once** and caches it:
 
@@ -95,19 +95,25 @@ int id = Marshal.ReadInt32(_mutantViewAddress);
 ```
 
 This is more than a speed-up. Slower tests can hit their timeout, and Stryker counts a timeout as a
-detected mutant. In one project this made the mutation score look like 60% instead of 37%
+detected mutant. In the reported example, this inflated the mutation score from 53.33% to 86.67%
 ([issue #3915](https://github.com/stryker-mutator/stryker-net/issues/3915)).
 
 ## The relay file: reporting coverage back
 
-Before mutating, Stryker needs to know which tests execute which mutants, so it can run only the tests
-that matter for each mutant. In this phase the information travels the other way: from the test process
-back to Stryker. Because the test process stays alive, Stryker needs a way to say "the test that just
-ran is finished, hand me what it covered", without restarting anything.
+Before testing mutants, Stryker can capture coverage to select only the tests that matter for each mutant.
+In the default `perTest` coverage mode, tests run one at a time in a reused process. Coverage travels
+from that process back to Stryker after each test, so the runner needs a way to ask for it without
+restarting the process.
 
-This is what the **relay file** is for. It is a second small shared-memory file (8 bytes) in the same
-temporary folder, named `stryker-epoch-<unique id>-<assembly>.txt`. It holds two numbers: a *request*
-counter and an *acknowledgement* counter. The exchange after every test is:
+The `all` and `perTestInIsolation` modes instead flush coverage when the test process exits; the latter
+restarts the process for each test.
+
+This is what the **relay file** is for. Each injected helper has a small shared-memory file (8 bytes)
+in the temporary folder. Stryker supplies a base filename through `STRYKER_COVERAGE_EPOCH_FILE`:
+`stryker-epoch-<unique id>-<test assembly>-<assembly path hash>.txt`.
+Each helper appends its own GUID before `.txt` to create its relay file; the unsuffixed base file
+never receives acknowledgements. Each relay holds two numbers: a *request* counter and an
+*acknowledgement* counter. The exchange after every test is:
 
 ```mermaid
 sequenceDiagram
