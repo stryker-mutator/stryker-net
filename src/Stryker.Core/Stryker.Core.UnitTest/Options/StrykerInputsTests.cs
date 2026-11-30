@@ -267,10 +267,10 @@ public class StrykerInputsTests : TestBase
         _fileSystem.File.WriteAllText(SolutionFile, string.Empty);
         _fileSystem.File.WriteAllText(ProjectFile, string.Empty);
 
-        _target.ProjectNameInput.SuppliedInput = ProjectFile;
+        _target.SourceProjectNameInput.SuppliedInput = ProjectFile;
         _target.SolutionInput.SuppliedInput = SolutionFile;
         Action action = () => _target.ValidateAll();
-        action.ShouldThrow<InputException>().Message.ShouldBe("Project name cannot be specified when running Stryker in solution context.");
+        action.ShouldThrow<InputException>().Message.ShouldBe("Project cannot be specified when running Stryker in solution context.");
     }
 
     [TestMethod]

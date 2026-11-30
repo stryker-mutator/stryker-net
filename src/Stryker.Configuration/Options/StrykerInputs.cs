@@ -202,9 +202,9 @@ public class StrykerInputs(IFileSystem? fileSystem = null)
                 throw new InputException("Test projects cannot be specified when running Stryker in solution context.");
             }
 
-            if (!string.IsNullOrEmpty(_strykerOptionsCache.ProjectName))
+            if (!string.IsNullOrEmpty(_strykerOptionsCache.SourceProjectName))
             {
-                throw new InputException("Project name cannot be specified when running Stryker in solution context.");
+                throw new InputException("Project cannot be specified when running Stryker in solution context.");
             }
         }
 
