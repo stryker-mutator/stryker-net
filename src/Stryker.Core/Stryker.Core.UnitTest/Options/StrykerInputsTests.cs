@@ -286,6 +286,19 @@ public class StrykerInputsTests : TestBase
     }
 
     [TestMethod]
+    public void ShouldPassWithSolutionAndProjectName()
+    {
+        const string SolutionFile = "/test.sln";
+        _fileSystem.Directory.CreateDirectory("/root");
+        _fileSystem.File.WriteAllText(SolutionFile, string.Empty);
+
+        _target.ProjectNameInput.SuppliedInput = "project";
+        _target.SolutionInput.SuppliedInput = SolutionFile;
+        Action action = () => _target.ValidateAll();
+        action.ShouldNotThrow();
+    }
+
+    [TestMethod]
     public void ShouldThrowWhenUsingTestProjectsInSolutionMode()
     {
         const string SolutionFile = "/test.sln";
