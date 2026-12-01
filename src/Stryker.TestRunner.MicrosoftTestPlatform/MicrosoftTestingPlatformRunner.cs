@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using System.Security.Cryptography;
 using System.Text;
@@ -47,6 +48,9 @@ public class MicrosoftTestingPlatformRunner : IDisposable
     private readonly object _serverLock = new();
     private readonly HashSet<string> _initializedPerTestFiles = new();
     private readonly Dictionary<string, int> _perTestEpochCounters = new();
+
+    // Must match EpochRelayExitedAck in the injected MutantControl
+    internal const int EpochRelayExitedAck = -1;
 
     private TestCaseFilterExpression? _strykerSideFilter;
 
@@ -580,7 +584,8 @@ public class MicrosoftTestingPlatformRunner : IDisposable
     /// Waits until every relay the request reached has acknowledged the epoch, which is when all of the
     /// coverage for that test is on disk. Waiting for a single ack would let the coverage files be read
     /// while another mutated assembly's relay has not flushed yet, attributing that assembly's coverage
-    /// to the next test.
+    /// to the next test. A relay whose process has exited (see <see cref="IsRelayOfExitedProcess"/>)
+    /// will never acknowledge and has nothing left to flush, so it is not waited on.
     /// </summary>
     internal async Task<bool> WaitForAllEpochAcksAsync(
         IReadOnlyList<string> relayFilePaths, int expectedEpoch, TimeSpan timeout)
@@ -593,9 +598,19 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         }
 
         var deadline = DateTime.UtcNow + timeout;
+        var settledRelays = new HashSet<string>(StringComparer.Ordinal);
         while (true)
         {
-            if (relayFilePaths.All(path => TryReadEpochAck(path, out var ack) && ack == expectedEpoch))
+            foreach (var path in relayFilePaths)
+            {
+                if (!settledRelays.Contains(path)
+                    && ((TryReadEpochAck(path, out var ack) && ack == expectedEpoch) || IsRelayOfExitedProcess(path, out _)))
+                {
+                    settledRelays.Add(path);
+                }
+            }
+
+            if (settledRelays.Count == relayFilePaths.Count)
             {
                 return true;
             }
@@ -606,6 +621,102 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             }
 
             await Task.Delay(1).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a relay belongs to a process that has exited: the test host itself, or any process
+    /// it started that inherited the relay environment, such as a fixture re-running the test assembly.
+    /// <paramref name="flushedOnExit"/> is set when the process marked the relay after its exit-time
+    /// flush, i.e. its coverage file is complete; a gone process without that mark was killed and any
+    /// coverage it registered since its last flush is lost.
+    /// </summary>
+    internal static bool IsRelayOfExitedProcess(string relayFilePath, out bool flushedOnExit)
+    {
+        flushedOnExit = TryReadEpochAck(relayFilePath, out var ack) && ack == EpochRelayExitedAck;
+        if (flushedOnExit)
+        {
+            return true;
+        }
+
+        return TryGetRelayOwnerProcessId(relayFilePath, out var processId) && !IsProcessRunning(processId);
+    }
+
+    /// <summary>
+    /// Reads the owning process id the injected MutantControl puts in the suffix of the files it writes
+    /// ("{handed-out name}-{processId}-{32 hex digit id}"). False when the name carries none.
+    /// </summary>
+    internal static bool TryGetRelayOwnerProcessId(string relayFilePath, out int processId)
+    {
+        processId = 0;
+        var suffix = GetRelaySuffix(relayFilePath);
+        return suffix.Length > 0
+            && int.TryParse(suffix[..suffix.IndexOf('-')], NumberStyles.None, CultureInfo.InvariantCulture, out processId)
+            && processId > 0;
+    }
+
+    /// <summary>
+    /// The "{processId}-{id}" suffix the injected MutantControl appends to the handed-out names, shared
+    /// by the relay and the coverage file one copy of it writes. Empty when the name does not end so.
+    /// </summary>
+    private static string GetRelaySuffix(string filePath)
+    {
+        var name = Path.GetFileNameWithoutExtension(filePath);
+        var idStart = name.LastIndexOf('-') + 1;
+        if (idStart <= 1 || name.Length - idStart != 32 || !name[idStart..].All(Uri.IsHexDigit))
+        {
+            return string.Empty;
+        }
+
+        var processIdStart = name.LastIndexOf('-', idStart - 2) + 1;
+        return processIdStart <= 0 || processIdStart == idStart - 1 ? string.Empty : name[processIdStart..];
+    }
+
+    /// <summary>
+    /// Deletes the relay and coverage files of every process that has exited, once their coverage has
+    /// been read for the test that just ran. Left behind, the coverage file would be read again for
+    /// every later test and credit it with coverage it never had. Returns whether such a process was
+    /// killed before it could flush, so that the test's coverage is known to be incomplete.
+    /// </summary>
+    internal bool ReleaseRelaysOfExitedProcesses(string epochFilePath, string coverageFilePath)
+    {
+        var coverageLost = false;
+        foreach (var relayFilePath in EnumerateEpochRelayFiles(epochFilePath))
+        {
+            if (!IsRelayOfExitedProcess(relayFilePath, out var flushedOnExit))
+            {
+                continue;
+            }
+
+            coverageLost |= !flushedOnExit;
+            var suffix = GetRelaySuffix(relayFilePath);
+            if (suffix.Length > 0)
+            {
+                DeleteFileIfExists(Path.Combine(
+                    Path.GetDirectoryName(coverageFilePath)!,
+                    $"{Path.GetFileNameWithoutExtension(coverageFilePath)}-{suffix}{Path.GetExtension(coverageFilePath)}"));
+            }
+            DeleteFileIfExists(relayFilePath);
+        }
+
+        return coverageLost;
+    }
+
+    private static bool IsProcessRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            // Unknown (e.g. no access): keep waiting, as before relays could tell their owner apart
+            return true;
         }
     }
 
@@ -706,12 +817,24 @@ public class MicrosoftTestingPlatformRunner : IDisposable
                     _logger.LogWarning(
                         "{RunnerId}: Timed out waiting for coverage relay ack for test {TestId}; marking as Dubious",
                         RunnerId, testId);
+                    // A relay that acknowledges late flushes whatever the next test registered by then
+                    // into a file that is overwritten before it is read, losing that coverage; a fresh
+                    // host starts every relay over instead.
+                    await DiscardServerAsync(assembly).ConfigureAwait(false);
                     return CoverageRunResult.Create(testId, CoverageConfidence.Dubious,
                         Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
                 }
 
                 var (covered, staticMutants) = ReadCoverageForHandedOutPath(coverageFilePath);
-                return CoverageRunResult.Create(testId, CoverageConfidence.Normal, covered, staticMutants, Array.Empty<int>());
+                var coverageLost = ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+                if (coverageLost)
+                {
+                    _logger.LogDebug(
+                        "{RunnerId}: A process started by test {TestId} was killed before flushing its coverage; marking as Dubious",
+                        RunnerId, testId);
+                }
+                return CoverageRunResult.Create(testId, coverageLost ? CoverageConfidence.Dubious : CoverageConfidence.Normal,
+                    covered, staticMutants, Array.Empty<int>());
             }
             catch (Exception ex)
             {

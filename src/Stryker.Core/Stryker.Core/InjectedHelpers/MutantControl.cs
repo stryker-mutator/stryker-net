@@ -70,6 +70,13 @@ namespace Stryker
         // discarding real coverage into a flush nobody reads. Starting equal to the file's true initial
         // value means the poller does nothing until the runner's first genuine request (>= 1) arrives.
         private static int _lastHandledEpoch = 0;
+        // Written to the ack half of the relay once the exit-time flush is on disk. Processes the test
+        // host starts (fixtures re-running the test assembly, for one) inherit the relay environment
+        // and get relays of their own, which stop answering when the process exits. This value tells
+        // the runner such a relay's coverage is complete; a relay of a gone process without it means
+        // the process was killed before it could flush.
+        private const int EpochRelayExitedAck = -1;
+        private static bool _epochRelayExited;
 
         // this attribute will be set by the Stryker Data Collector before each test
         public static bool CaptureCoverage;
@@ -92,7 +99,7 @@ namespace Stryker
                 // Register for process exit to flush coverage data
                 if (!_processExitRegistered)
                 {
-                    System.AppDomain.CurrentDomain.ProcessExit += delegate { FlushCoverageToFile(); };
+                    System.AppDomain.CurrentDomain.ProcessExit += delegate { FlushCoverageOnExit(); };
                     _processExitRegistered = true;
                 }
             }
@@ -306,18 +313,74 @@ namespace Stryker
 
         /// <summary>
         /// Tells this copy of the class apart from the copies the other mutated assemblies of a test host
-        /// carry. A fresh id per copy is all that is needed: the runner finds these files by the prefix it
-        /// handed out, never by this part of the name, and they live no longer than the process.
+        /// carry, and from the copies in any process that host starts. Formatted as "{processId}-{id}":
+        /// the runner finds these files by the prefix it handed out, and reads the process id back to
+        /// stop waiting on the relay of a process that is gone (0 when it cannot be read).
         /// </summary>
         private static string GetOwningAssemblyDiscriminator()
         {
             if (!_discriminatorCached)
             {
-                _cachedDiscriminator = System.Guid.NewGuid().ToString("N");
+                _cachedDiscriminator = GetCurrentProcessId().ToString() + "-" + System.Guid.NewGuid().ToString("N");
                 _discriminatorCached = true;
             }
 
             return _cachedDiscriminator;
+        }
+
+        private static int GetCurrentProcessId()
+        {
+            try
+            {
+                System.Diagnostics.Process currentProcess = System.Diagnostics.Process.GetCurrentProcess();
+                try
+                {
+                    return currentProcess.Id;
+                }
+                finally
+                {
+                    currentProcess.Dispose();
+                }
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Flushes the coverage of a process that is exiting, then marks its epoch relay as exited so the
+        /// runner knows that flush is complete. Held under the coverage lock so the relay cannot handle a
+        /// request in between and overwrite the flushed file with what was registered since.
+        /// </summary>
+        private static void FlushCoverageOnExit()
+        {
+            lock (_coverageLock)
+            {
+                FlushCoverageToFile();
+
+                if (string.IsNullOrEmpty(_cachedEpochFilePath))
+                {
+                    return;
+                }
+
+                _epochRelayExited = true;
+                try
+                {
+                    EnsureEpochMmf();
+                    if (_epochMmfReady)
+                    {
+                        System.IO.MemoryMappedFiles.MemoryMappedViewAccessor accessor =
+                            (System.IO.MemoryMappedFiles.MemoryMappedViewAccessor)_epochAccessor;
+                        accessor.Write(4, EpochRelayExitedAck);
+                        accessor.Flush();
+                    }
+                }
+                catch
+                {
+                    // The runner then treats this process as killed and reports its test's coverage as Dubious
+                }
+            }
         }
 
         /// <summary>
@@ -469,12 +532,19 @@ namespace Stryker
                         int requestedEpoch = accessor.ReadInt32(0);
                         if (requestedEpoch != _lastHandledEpoch)
                         {
-                            // The previous test (or nothing, on the very first iteration) has finished;
-                            // publish what it covered and reset before the next test starts.
-                            FlushCoverageToFile();
-                            _lastHandledEpoch = requestedEpoch;
-                            accessor.Write(4, requestedEpoch);
-                            accessor.Flush();
+                            lock (_coverageLock)
+                            {
+                                // Once the process is exiting, its final flush and exited mark stand
+                                if (!_epochRelayExited)
+                                {
+                                    // The previous test (or nothing, on the very first iteration) has finished;
+                                    // publish what it covered and reset before the next test starts.
+                                    FlushCoverageToFile();
+                                    _lastHandledEpoch = requestedEpoch;
+                                    accessor.Write(4, requestedEpoch);
+                                    accessor.Flush();
+                                }
+                            }
                         }
                     }
                 }

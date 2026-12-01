@@ -257,6 +257,52 @@ public class MutantControlCoverageFileTests : TestBase
         }
     }
 
+    [TestMethod]
+    public void EpochRelay_ShouldMarkItsRelayExited_OnceTheExitFlushIsOnDisk()
+    {
+        // Processes a test starts inherit the relay environment, so a fixture re-running the test assembly
+        // gets relays of its own that stop answering when it exits. The runner tells them apart by the
+        // process id in their name, and needs the exited mark to know their coverage file is complete.
+        var coverageFileName = $"stryker-coverage-test-{Guid.NewGuid():N}.txt";
+        var epochFileName = $"stryker-epoch-test-{Guid.NewGuid():N}.txt";
+        var previousCoverage = Environment.GetEnvironmentVariable(CoverageFileEnvironmentVariable);
+        var previousEpoch = Environment.GetEnvironmentVariable(EpochFileEnvironmentVariable);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(CoverageFileEnvironmentVariable, coverageFileName);
+            Environment.SetEnvironmentVariable(EpochFileEnvironmentVariable, epochFileName);
+
+            var assembly = CompileMutantControl("ExitingAssembly");
+            RegisterCoverage(assembly, 33);
+            var relayFile = FindCoverageFiles(epochFileName).ShouldHaveSingleItem();
+            Path.GetFileName(relayFile).ShouldContain($"-{Environment.ProcessId}-",
+                Case.Sensitive, "the runner reads the owning process id from the relay name");
+
+            GetMutantControl(assembly).GetMethod("FlushCoverageOnExit", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, null);
+
+            ReadEpochAck(relayFile).ShouldBe(-1);
+            ParseCoveredMutants(File.ReadAllText(FindCoverageFiles(coverageFileName).ShouldHaveSingleItem()))
+                .ShouldContain(33);
+
+            // A request landing after the exit flush must not overwrite it, nor the mark
+            WriteEpoch(relayFile, request: 1);
+            WaitUntil(() => ReadEpochAck(relayFile) != -1, TimeSpan.FromMilliseconds(300))
+                .ShouldBeFalse("the exited mark must stand");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CoverageFileEnvironmentVariable, previousCoverage);
+            Environment.SetEnvironmentVariable(EpochFileEnvironmentVariable, previousEpoch);
+            DisableLoadedHelpers();
+            foreach (var file in FindCoverageFiles(coverageFileName).Concat(FindCoverageFiles(epochFileName)))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
     private static bool WaitUntil(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
