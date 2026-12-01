@@ -917,13 +917,16 @@ public class MicrosoftTestingPlatformRunnerCoverageTests
             SuffixedPath(coverageFilePath, childSuffix)
         };
         File.WriteAllText(hostFiles[1], "1;");
-        File.WriteAllText(childFiles[1], "2;");
+        File.WriteAllText(childFiles[1], "2;5");
 
         try
         {
-            var coverageLost = runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+            var (covered, staticMutants, coverageLost) =
+                runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
 
             coverageLost.ShouldBe(childKilled, "only a process that never flushed on exit can have lost coverage");
+            covered.ShouldContain(2, "the exited process's persisted coverage must be read before its file is deleted");
+            staticMutants.ShouldContain(5, "the exited process's static coverage must also be read before deletion");
             foreach (var path in childFiles)
             {
                 File.Exists(path).ShouldBeFalse($"{Path.GetFileName(path)} would credit every later test with the child's coverage");
@@ -936,6 +939,65 @@ public class MicrosoftTestingPlatformRunnerCoverageTests
         finally
         {
             foreach (var path in hostFiles.Concat(childFiles).Concat(new[] { epochFilePath }))
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ReleaseRelaysOfExitedProcesses_ShouldKeepRelayAndCoverage_WhenFlushedCoverageCannotBeRead()
+    {
+        using var runner = CreateRunner(719);
+        var coverageFilePath = runner.GetPerTestCoverageFilePath("/some/dir/Tests.dll");
+        var epochFilePath = runner.GetPerTestEpochFilePath("/some/dir/Tests.dll");
+        var childSuffix = RelaySuffix(ExitedProcessId);
+        var childCoverage = SuffixedPath(coverageFilePath, childSuffix);
+        var childRelay = WriteEpochRelayFile(
+            epochFilePath, childSuffix, request: 1, ack: MicrosoftTestingPlatformRunner.EpochRelayExitedAck);
+        Directory.CreateDirectory(childCoverage);
+
+        try
+        {
+            var (_, _, coverageLost) = runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+
+            coverageLost.ShouldBeTrue("the test must not be reported Normal when the final file was not consumed");
+            File.Exists(childRelay).ShouldBeTrue("the relay must remain so its late coverage can still be recovered");
+            Directory.Exists(childCoverage).ShouldBeTrue("the unread flushed coverage must not be discarded");
+        }
+        finally
+        {
+            if (File.Exists(childRelay))
+            {
+                File.Delete(childRelay);
+            }
+            if (Directory.Exists(childCoverage))
+            {
+                Directory.Delete(childCoverage);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ReleaseRelaysOfExitedProcesses_ShouldRetireKilledRelay_WhenCoverageIsMissing()
+    {
+        using var runner = CreateRunner(721);
+        var coverageFilePath = runner.GetPerTestCoverageFilePath("/some/dir/Tests.dll");
+        var epochFilePath = runner.GetPerTestEpochFilePath("/some/dir/Tests.dll");
+        var childCoverage = SuffixedPath(coverageFilePath, RelaySuffix(ExitedProcessId));
+        var childRelay = WriteEpochRelayFile(epochFilePath, RelaySuffix(ExitedProcessId), request: 1, ack: 0);
+
+        try
+        {
+            var (_, _, coverageLost) = runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+
+            coverageLost.ShouldBeTrue("a child killed before flushing has lost coverage");
+            File.Exists(childRelay).ShouldBeFalse("a dead unacknowledged child cannot write a later relay update");
+            File.Exists(childCoverage).ShouldBeFalse("no partial coverage should remain to be attributed to another test");
+        }
+        finally
+        {
+            foreach (var path in new[] { childRelay, childCoverage })
             {
                 if (File.Exists(path)) File.Delete(path);
             }

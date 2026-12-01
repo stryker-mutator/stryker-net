@@ -414,11 +414,23 @@ public class MicrosoftTestingPlatformRunner : IDisposable
     /// </summary>
     private (IReadOnlyList<int> CoveredMutants, IReadOnlyList<int> StaticMutants) ReadCoverageDataFrom(string coverageFilePath, string? assembly = null)
     {
+        TryReadCoverageDataFrom(coverageFilePath, out var coveredMutants, out var staticMutants, assembly);
+        return (coveredMutants, staticMutants);
+    }
+
+    private bool TryReadCoverageDataFrom(
+        string coverageFilePath,
+        out IReadOnlyList<int> coveredMutants,
+        out IReadOnlyList<int> staticMutants,
+        string? assembly = null)
+    {
+        coveredMutants = Array.Empty<int>();
+        staticMutants = Array.Empty<int>();
         if (!File.Exists(coverageFilePath))
         {
             _logger.LogDebug("{RunnerId}: Coverage file{ForAssembly} not found at {Path}",
                 RunnerId, assembly is null ? string.Empty : $" for {Path.GetFileName(assembly)}", coverageFilePath);
-            return (Array.Empty<int>(), Array.Empty<int>());
+            return false;
         }
 
         try
@@ -429,19 +441,20 @@ public class MicrosoftTestingPlatformRunner : IDisposable
 
             if (string.IsNullOrEmpty(content))
             {
-                return (Array.Empty<int>(), Array.Empty<int>());
+                return true;
             }
 
             var parts = content.Split(';');
-            var coveredMutants = ParseMutantIds(parts.Length > 0 ? parts[0] : string.Empty);
-            var staticMutants = ParseMutantIds(parts.Length > 1 ? parts[1] : string.Empty);
-
-            return (coveredMutants, staticMutants);
+            coveredMutants = ParseMutantIds(parts.Length > 0 ? parts[0] : string.Empty);
+            staticMutants = ParseMutantIds(parts.Length > 1 ? parts[1] : string.Empty);
+            return true;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "{RunnerId}: Failed to read coverage file at {Path}", RunnerId, coverageFilePath);
-            return (Array.Empty<int>(), Array.Empty<int>());
+            coveredMutants = Array.Empty<int>();
+            staticMutants = Array.Empty<int>();
+            return false;
         }
     }
 
@@ -673,14 +686,17 @@ public class MicrosoftTestingPlatformRunner : IDisposable
     }
 
     /// <summary>
-    /// Deletes the relay and coverage files of every process that has exited, once their coverage has
-    /// been read for the test that just ran. Left behind, the coverage file would be read again for
-    /// every later test and credit it with coverage it never had. Returns whether such a process was
-    /// killed before it could flush, so that the test's coverage is known to be incomplete.
+    /// Reads and deletes the relay and coverage files of every process that has exited. A relay can
+    /// appear after the normal coverage read, so its paired file is read before it is retired. A
+    /// flushed relay with unreadable coverage is left intact for recovery; an unacknowledged dead
+    /// process cannot write again, so its relay and any partial coverage are retired.
     /// </summary>
-    internal bool ReleaseRelaysOfExitedProcesses(string epochFilePath, string coverageFilePath)
+    internal (IReadOnlyList<int> CoveredMutants, IReadOnlyList<int> StaticMutants, bool CoverageLost)
+        ReleaseRelaysOfExitedProcesses(string epochFilePath, string coverageFilePath)
     {
         var coverageLost = false;
+        var coveredMutants = new HashSet<int>();
+        var staticMutants = new HashSet<int>();
         foreach (var relayFilePath in EnumerateEpochRelayFiles(epochFilePath))
         {
             if (!IsRelayOfExitedProcess(relayFilePath, out var flushedOnExit))
@@ -690,16 +706,38 @@ public class MicrosoftTestingPlatformRunner : IDisposable
 
             coverageLost |= !flushedOnExit;
             var suffix = GetRelaySuffix(relayFilePath);
-            if (suffix.Length > 0)
+            if (suffix.Length == 0)
             {
-                DeleteFileIfExists(Path.Combine(
-                    Path.GetDirectoryName(coverageFilePath)!,
-                    $"{Path.GetFileNameWithoutExtension(coverageFilePath)}-{suffix}{Path.GetExtension(coverageFilePath)}"));
+                coverageLost = true;
+                if (!flushedOnExit)
+                {
+                    DeleteFileIfExists(relayFilePath);
+                }
+                continue;
             }
+
+            var relayCoverageFilePath = Path.Combine(
+                Path.GetDirectoryName(coverageFilePath)!,
+                $"{Path.GetFileNameWithoutExtension(coverageFilePath)}-{suffix}{Path.GetExtension(coverageFilePath)}");
+            if (!TryReadCoverageDataFrom(
+                    relayCoverageFilePath, out var relayCovered, out var relayStatic, Path.GetFileName(coverageFilePath)))
+            {
+                coverageLost = true;
+                if (!flushedOnExit)
+                {
+                    DeleteFileIfExists(relayCoverageFilePath);
+                    DeleteFileIfExists(relayFilePath);
+                }
+                continue;
+            }
+
+            coveredMutants.UnionWith(relayCovered);
+            staticMutants.UnionWith(relayStatic);
+            DeleteFileIfExists(relayCoverageFilePath);
             DeleteFileIfExists(relayFilePath);
         }
 
-        return coverageLost;
+        return (coveredMutants.ToList(), staticMutants.ToList(), coverageLost);
     }
 
     private static bool IsProcessRunning(int processId)
@@ -826,7 +864,10 @@ public class MicrosoftTestingPlatformRunner : IDisposable
                 }
 
                 var (covered, staticMutants) = ReadCoverageForHandedOutPath(coverageFilePath);
-                var coverageLost = ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+                var (lateCovered, lateStaticMutants, coverageLost) =
+                    ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+                covered = covered.Concat(lateCovered).Distinct().ToList();
+                staticMutants = staticMutants.Concat(lateStaticMutants).Distinct().ToList();
                 if (coverageLost)
                 {
                     _logger.LogDebug(

@@ -332,21 +332,23 @@ namespace Stryker
         {
             try
             {
-                System.Diagnostics.Process currentProcess = System.Diagnostics.Process.GetCurrentProcess();
-                try
-                {
-                    return currentProcess.Id;
-                }
-                finally
-                {
-                    currentProcess.Dispose();
-                }
+                System.PlatformID platform = System.Environment.OSVersion.Platform;
+                return platform == System.PlatformID.Unix || platform == System.PlatformID.MacOSX
+                    ? GetUnixProcessId()
+                    : GetWindowsProcessId();
             }
             catch
             {
                 return 0;
             }
         }
+
+        // Avoid requiring System.Diagnostics.Process in assemblies that receive this injected helper.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetCurrentProcessId")]
+        private static extern int GetWindowsProcessId();
+
+        [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getpid")]
+        private static extern int GetUnixProcessId();
 
         /// <summary>
         /// Flushes the coverage of a process that is exiting, then marks its epoch relay as exited so the
@@ -357,29 +359,59 @@ namespace Stryker
         {
             lock (_coverageLock)
             {
-                FlushCoverageToFile();
-
                 if (string.IsNullOrEmpty(_cachedEpochFilePath))
                 {
+                    FlushCoverageToFile();
                     return;
                 }
 
+                bool coverageFlushed = FlushCoverageToFile();
                 _epochRelayExited = true;
+
+                if (!coverageFlushed)
+                {
+                    ClearEpochAcknowledgement();
+                    return;
+                }
+
                 try
                 {
                     EnsureEpochMmf();
-                    if (_epochMmfReady)
+                    if (!_epochMmfReady)
                     {
-                        System.IO.MemoryMappedFiles.MemoryMappedViewAccessor accessor =
-                            (System.IO.MemoryMappedFiles.MemoryMappedViewAccessor)_epochAccessor;
-                        accessor.Write(4, EpochRelayExitedAck);
-                        accessor.Flush();
+                        ClearEpochAcknowledgement();
+                        return;
                     }
+
+                    System.IO.MemoryMappedFiles.MemoryMappedViewAccessor accessor =
+                        (System.IO.MemoryMappedFiles.MemoryMappedViewAccessor)_epochAccessor;
+                    accessor.Write(4, EpochRelayExitedAck);
+                    accessor.Flush();
                 }
                 catch
                 {
+                    ClearEpochAcknowledgement();
                     // The runner then treats this process as killed and reports its test's coverage as Dubious
                 }
+            }
+        }
+
+        private static void ClearEpochAcknowledgement()
+        {
+            try
+            {
+                EnsureEpochMmf();
+                if (_epochMmfReady)
+                {
+                    System.IO.MemoryMappedFiles.MemoryMappedViewAccessor accessor =
+                        (System.IO.MemoryMappedFiles.MemoryMappedViewAccessor)_epochAccessor;
+                    accessor.Write(4, 0);
+                    accessor.Flush();
+                }
+            }
+            catch
+            {
+                // The runner treats the process as killed if it cannot observe the exit acknowledgement
             }
         }
 
@@ -388,7 +420,7 @@ namespace Stryker
         /// Called automatically on process exit to capture all coverage from tests run in this process.
         /// Format: "coveredMutants;staticMutants" (comma-separated IDs)
         /// </summary>
-        public static void FlushCoverageToFile()
+        public static bool FlushCoverageToFile()
         {
             if (!_coverageFilePathCached)
             {
@@ -404,7 +436,7 @@ namespace Stryker
 
             if (string.IsNullOrEmpty(_cachedCoverageFilePath))
             {
-                return;
+                return false;
             }
 
             try
@@ -416,6 +448,7 @@ namespace Stryker
                     string content = covered + ";" + staticMutants;
                     System.IO.File.WriteAllText(_cachedCoverageFilePath, content);
                     ResetCoverage();
+                    return true;
                 }
             }
             catch (System.Exception ex)
@@ -423,6 +456,8 @@ namespace Stryker
                 // Do not fail tests due to coverage write issues; log for diagnostics instead.
                 System.Diagnostics.Debug.WriteLine(string.Format("[Stryker] Failed to flush coverage to file '{0}': {1}", _cachedCoverageFilePath, ex));
             }
+
+            return false;
         }
 
         private static void EnsureEpochPollerStarted()
@@ -539,10 +574,12 @@ namespace Stryker
                                 {
                                     // The previous test (or nothing, on the very first iteration) has finished;
                                     // publish what it covered and reset before the next test starts.
-                                    FlushCoverageToFile();
-                                    _lastHandledEpoch = requestedEpoch;
-                                    accessor.Write(4, requestedEpoch);
-                                    accessor.Flush();
+                                    if (FlushCoverageToFile())
+                                    {
+                                        _lastHandledEpoch = requestedEpoch;
+                                        accessor.Write(4, requestedEpoch);
+                                        accessor.Flush();
+                                    }
                                 }
                             }
                         }

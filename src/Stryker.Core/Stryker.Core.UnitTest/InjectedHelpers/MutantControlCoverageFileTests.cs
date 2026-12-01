@@ -303,6 +303,51 @@ public class MutantControlCoverageFileTests : TestBase
         }
     }
 
+    [TestMethod]
+    public void EpochRelay_ShouldClearItsExitedAcknowledgement_WhenTheExitFlushFails()
+    {
+        var coverageFileName = $"stryker-coverage-test-{Guid.NewGuid():N}.txt";
+        var epochFileName = $"stryker-epoch-test-{Guid.NewGuid():N}.txt";
+        var failedCoveragePath = Path.Combine(Path.GetTempPath(), $"stryker-coverage-failure-{Guid.NewGuid():N}");
+        var previousCoverage = Environment.GetEnvironmentVariable(CoverageFileEnvironmentVariable);
+        var previousEpoch = Environment.GetEnvironmentVariable(EpochFileEnvironmentVariable);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(CoverageFileEnvironmentVariable, coverageFileName);
+            Environment.SetEnvironmentVariable(EpochFileEnvironmentVariable, epochFileName);
+
+            var assembly = CompileMutantControl("FailingExitFlushAssembly");
+            RegisterCoverage(assembly, 44);
+            var mutantControl = GetMutantControl(assembly);
+            var relayFile = FindCoverageFiles(epochFileName).ShouldHaveSingleItem();
+            Directory.CreateDirectory(failedCoveragePath);
+            SetStaticField(mutantControl, "_cachedCoverageFilePath", failedCoveragePath);
+
+            WriteEpochAck(relayFile, -1);
+            mutantControl.GetMethod("FlushCoverageToFile")!.Invoke(null, null).ShouldBe(false);
+            mutantControl.GetMethod("FlushCoverageOnExit", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, null);
+
+            ReadEpochAck(relayFile).ShouldBe(0,
+                "a failed coverage write must not leave an exited acknowledgement for the runner");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CoverageFileEnvironmentVariable, previousCoverage);
+            Environment.SetEnvironmentVariable(EpochFileEnvironmentVariable, previousEpoch);
+            DisableLoadedHelpers();
+            foreach (var file in FindCoverageFiles(coverageFileName).Concat(FindCoverageFiles(epochFileName)))
+            {
+                File.Delete(file);
+            }
+            if (Directory.Exists(failedCoveragePath))
+            {
+                Directory.Delete(failedCoveragePath, recursive: true);
+            }
+        }
+    }
+
     private static bool WaitUntil(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
@@ -324,6 +369,15 @@ public class MutantControlCoverageFileTests : TestBase
         using var mmf = MemoryMappedFile.CreateFromFile(stream, null, 8, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: true);
         using var accessor = mmf.CreateViewAccessor(0, 8, MemoryMappedFileAccess.ReadWrite);
         accessor.Write(0, request);
+        accessor.Flush();
+    }
+
+    private static void WriteEpochAck(string relayFilePath, int ack)
+    {
+        using var stream = new FileStream(relayFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        using var mmf = MemoryMappedFile.CreateFromFile(stream, null, 8, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: true);
+        using var accessor = mmf.CreateViewAccessor(0, 8, MemoryMappedFileAccess.ReadWrite);
+        accessor.Write(4, ack);
         accessor.Flush();
     }
 
