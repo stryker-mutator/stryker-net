@@ -213,7 +213,7 @@ public sealed class VsTestContextInformation : IDisposable
                 _logger.LogDebug("TestDiscoverer: Discovery settings: {discoverySettings}", settings);
                 _logger.LogError("TestDiscoverer: Test discovery failed for {Assembly}: {Messages}",
                     newSource, string.Join(Environment.NewLine, messages));
-                throw new InputException($"Test discovery failed for assembly '{newSource}'.",
+                    throw new InputException($"Test discovery failed for assembly '{newSource}'.",
                     handler.Aborted
                         ? string.Join(Environment.NewLine, messages.Prepend("Test discovery was aborted."))
                         : string.Join(Environment.NewLine, messages));
