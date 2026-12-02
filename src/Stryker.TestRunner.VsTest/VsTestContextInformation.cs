@@ -21,7 +21,7 @@ namespace Stryker.TestRunner.VsTest;
 /// <summary>
 ///     Handles VsTest setup and configuration.
 /// </summary>
-public sealed class VsTestContextInformation : IDisposable
+public sealed class VsTestContextInformation: IDisposable
 {
     private readonly IFileSystem _fileSystem;
     private readonly Func<string, IStrykerTestHostLauncher> _hostBuilder;
@@ -176,23 +176,25 @@ public sealed class VsTestContextInformation : IDisposable
 
     public bool AddTestSource(string source, string frameworkVersion = null, string platform = null)
     {
+        if (TestsPerSource.TryGetValue(source, out var value))
+        {
+            return value.Count > 0;
+        }
+
         if (!_fileSystem.File.Exists(source))
         {
             throw new InputException(
                 $"The test project binaries could not be found at {source}, exiting...");
         }
 
-        if (!TestsPerSource.ContainsKey(source))
+        try
         {
-            try
-            {
-                DiscoverTestsInSources(source, frameworkVersion, platform);
-            }
-            catch (Exception ex) when (ex is not InputException && ex is not OperationCanceledException)
-            {
-                _logger.LogError(ex, "Test discovery failed for assembly {Assembly}", source);
-                throw new InputException($"Test discovery failed for assembly '{source}'.", ex.Message);
-            }
+            DiscoverTestsInSources(source, frameworkVersion, platform);
+        }
+        catch (Exception ex) when (ex is not InputException && ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Test discovery failed for assembly {Assembly}", source);
+            throw new InputException($"Test discovery failed for assembly '{source}'.", ex.Message);
         }
 
         return TestsPerSource[source].Count > 0;
@@ -213,7 +215,7 @@ public sealed class VsTestContextInformation : IDisposable
                 _logger.LogDebug("TestDiscoverer: Discovery settings: {discoverySettings}", settings);
                 _logger.LogError("TestDiscoverer: Test discovery failed for {Assembly}: {Messages}",
                     newSource, string.Join(Environment.NewLine, messages));
-                throw new InputException($"Test discovery failed for assembly '{newSource}'.",
+                    throw new InputException($"Test discovery failed for assembly '{newSource}'.",
                     handler.Aborted
                         ? string.Join(Environment.NewLine, messages.Prepend("Test discovery was aborted."))
                         : string.Join(Environment.NewLine, messages));

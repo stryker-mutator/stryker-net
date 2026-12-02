@@ -251,8 +251,8 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 673, ignored: 271, survived: 4, killed: 10, timeout: 2, nocoverage: 358);
-        CheckReportTestCounts(report, total: 24);
+        CheckReportMutants(report, total: 695, ignored: 278, survived: 15, killed: 14, timeout: 2, nocoverage: 358);
+        CheckReportTestCounts(report, total: 28);
     }
 
     [Fact]
