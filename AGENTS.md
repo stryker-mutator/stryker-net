@@ -45,6 +45,11 @@ Directory structure:
 
 ## Contributing Workflow
 
+### Pre requisites
+
+Before starting any work you should always verify that there are no identical issues/pr's outstanding. Always use the github cli to check for related work.
+When an issue or pull request already exists for the users ask, always contribute to the existing work by commenting/reviewing instead of creating duplicate submissions.
+
 ### Code Standards
 
 - Follow the repository's `.editorconfig` and [Microsoft C# coding guidelines](https://docs.microsoft.com/en-us/dotnet/csharp/programming-guide/inside-a-program/coding-conventions)
