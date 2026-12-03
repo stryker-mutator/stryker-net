@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -93,7 +95,7 @@ namespace StrykerNet.UnitTest.Mutants.TestResources
     ";
         var expected = @"public void Test()
 {    if(StrykerNamespace.MutantControl.IsActive(0))    {}else{
-           if(StrykerNamespace.MutantControl.IsActive(1)){;}else{Console.WriteLine((StrykerNamespace.MutantControl.IsActive(2)?new[] { 1, 2, 3, 4 } is not [>= 0, .., 2 or 4]:(StrykerNamespace.MutantControl.IsActive(5)?new[] { 1, 2, 3, 4 } is [>= 0, .., 2 and 4]:(StrykerNamespace.MutantControl.IsActive(4)?new[] { 1, 2, 3, 4 } is [< 0, .., 2 or 4]:(StrykerNamespace.MutantControl.IsActive(3)?new[] { 1, 2, 3, 4 } is [> 0, .., 2 or 4]:new[] { 1, 2, 3, 4 } is [>= 0, .., 2 or 4])))));}
+           if(StrykerNamespace.MutantControl.IsActive(1)){;}else{Console.WriteLine((StrykerNamespace.MutantControl.IsActive(2)?new[] { 1, 2, 3, 4 } is not [>= 0, .., 2 or 4]:(StrykerNamespace.MutantControl.IsActive(6)?new[] { 1, 2, 3, 4 } is [>= 0, .., 2 and 4]:(StrykerNamespace.MutantControl.IsActive(5)?new[] { 1, 2, 3, 4 } is [< 0, .., 2 or 4]:(StrykerNamespace.MutantControl.IsActive(4)?new[] { 1, 2, 3, 4 } is [> 0, .., 2 or 4]:(StrykerNamespace.MutantControl.IsActive(3)?new int[] {} :new[] { 1, 2, 3, 4 } ) is [>= 0, .., 2 or 4])))));}
     }
 }
     ";
@@ -626,10 +628,11 @@ int[] test = { 1 };
     }
 
     [TestMethod]
-    public void ShouldNotMutateImplicitArrayCreationProperties()
+    public void ShouldMutateImplicitArrayCreationProperties()
     {
         var source = @"public int[] Foo() => new [] { 1 };";
-        var expected = @"public int[] Foo() => new [] { 1 };";
+        var expected =
+            @"public int[] Foo() => (StrykerNamespace.MutantControl.IsActive(0)?new int[] {}:new [] { 1 });";
 
         ShouldMutateSourceInClassToExpected(source, expected);
     }
@@ -841,11 +844,11 @@ Action act = () => Console.WriteLine((StrykerNamespace.MutantControl.IsActive(1)
 			var alt2 = array.Min();
 		}";
         var expected = @"private void Linq()
-{if(StrykerNamespace.MutantControl.IsActive(0)){}else		{
-			var array = new []{1, 2};
+		{if(StrykerNamespace.MutantControl.IsActive(0)){}else		{
+			var array = (StrykerNamespace.MutantControl.IsActive(1)?new int[]{}:new []{1, 2});
 
-			var alt1 = (StrykerNamespace.MutantControl.IsActive(1)?array.Sum(x => x % 2 == 0):array.Count(x => (StrykerNamespace.MutantControl.IsActive(2)?x % 2 != 0:(StrykerNamespace.MutantControl.IsActive(3)?x * 2 :x % 2 )== 0)));
-			var alt2 = (StrykerNamespace.MutantControl.IsActive(4)?array.Max():array.Min());
+			var alt1 = (StrykerNamespace.MutantControl.IsActive(2)?array.Sum(x => x % 2 == 0):array.Count(x => (StrykerNamespace.MutantControl.IsActive(3)?x % 2 != 0:(StrykerNamespace.MutantControl.IsActive(4)?x * 2 :x % 2 )== 0)));
+			var alt2 = (StrykerNamespace.MutantControl.IsActive(5)?array.Max():array.Min());
 		}}";
 
         ShouldMutateSourceInClassToExpected(source, expected);
@@ -957,6 +960,7 @@ if(StrykerNamespace.MutantControl.IsActive(1)){;}else{if(StrykerNamespace.Mutant
         ShouldMutateSourceInClassToExpected(source, expected);
     }
 
+    [TestMethod]
     public void ShouldNotMutateTopLevelStatementsIfDisabledByComment()
     {
         var source = @"
@@ -2014,6 +2018,148 @@ if(StrykerNamespace.MutantControl.IsActive(1)){;}else{if(StrykerNamespace.Mutant
 }}
 #endif
 }}";
+
+        ShouldMutateSourceInClassToExpected(source, expected);
+    }
+
+   [TestMethod]
+    public void ShouldMutateInterpolatedStringHandlerInStringCreate()
+    {
+        var source = """
+            public static string Describe(IReadOnlyList<int> items) =>
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"First is {items[0]}");
+            """;
+
+        var expected = """
+            public static string Describe(IReadOnlyList<int> items) =>
+                (StrykerNamespace.MutantControl.IsActive(0) ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"") : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"First is {items[0]}"));
+            """;
+
+        ShouldMutateSourceInClassToExpected(source, expected);
+    }
+
+    [TestMethod]
+    public void ShouldMutateInterpolatedStringHandlerInExpressionStatement()
+    {
+        var source = """
+            public void AppendValue(StringBuilder sb, int x)
+            {
+                sb.AppendLine($"Value is {x}");
+            }
+            """;
+
+        var expected = """
+            public void AppendValue(StringBuilder sb, int x)
+            {
+                if (StrykerNamespace.MutantControl.IsActive(0)) { } else
+                {
+                    if (StrykerNamespace.MutantControl.IsActive(1))
+                    {
+                        ;
+                    }
+                    else
+                    {
+                        if (StrykerNamespace.MutantControl.IsActive(2))
+                        {
+                            sb.AppendLine($"");
+                        }
+                        else
+                        {
+                            sb.AppendLine($"Value is {x}");
+                        }
+                    }
+                }
+            }
+            """;
+
+        ShouldMutateSourceInClassToExpected(source, expected);
+    }
+
+    [TestMethod]
+    public void ShouldMutateInterpolatedStringHandlerInVoidExpressionBodiedMethod()
+    {
+        var source = """
+            public void Log(int x) => Write($"Value is {x}");
+            private void Write(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler handler) { }
+            """;
+
+        var expected = """
+            public void Log(int x)
+            {
+                if (StrykerNamespace.MutantControl.IsActive(0))
+                {
+                    Write($"");
+                }
+                else
+                {
+                    Write($"Value is {x}");
+                }
+            }
+            private void Write(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler handler) { }
+            """;
+
+        ShouldMutateSourceInClassToExpected(source, expected);
+    }
+
+    [TestMethod]
+    public void ShouldMutateFormattableStringInterpolatedString()
+    {
+        var source = """
+            public static string Format(int x) => FormattableString.Invariant($"Value is {x}");
+            """;
+
+        var expected = """
+            public static string Format(int x) =>
+                (StrykerNamespace.MutantControl.IsActive(0) ? FormattableString.Invariant($"") : FormattableString.Invariant($"Value is {x}"));
+            """;
+
+        ShouldMutateSourceInClassToExpected(source, expected);
+    }
+
+    [TestMethod]
+    public void ShouldUseConditionalOperatorWhenPossible()
+    {
+        var source = """
+            public static string Format(int x) => $"Value is {x}";
+            """;
+
+        var expected = """
+            public static string Format(int x) => (StrykerNamespace.MutantControl.IsActive(0)?$"":$"Value is {x}");
+            """;
+
+        ShouldMutateSourceInClassToExpected(source, expected);
+    }
+
+    [TestMethod]
+    public void ShouldMutateFormattableStringLocalDeclaration()
+    {
+        var source = """
+            public static string Format(int x)
+            {
+                FormattableString f = $"Value is {x}";
+                return FormattableString.Invariant(f);
+            }
+            """;
+
+        var expected = """
+            public static string Format(int x)
+            {
+                if (StrykerNamespace.MutantControl.IsActive(0)) { } else
+                {
+                    if (StrykerNamespace.MutantControl.IsActive(1))
+                    {
+                        FormattableString f = $"";
+                        return FormattableString.Invariant(f);
+                    }
+                    else
+                    {
+                        FormattableString f = $"Value is {x}";
+                        return FormattableString.Invariant(f);
+                    }
+                }
+                return default(string);
+            }
+            """;
 
         ShouldMutateSourceInClassToExpected(source, expected);
     }
