@@ -173,13 +173,14 @@ public static class IAnalyzerResultExtensions
         /// <returns>true if analysis was successful</returns>
         private bool IsValidFor(string framework) => analyzerResult.IsValid() && analyzerResult.TargetFramework == framework;
 
-    /// <summary>
-    /// Checks whether an analysis result references the assemblies that identify a Unity test assembly.
-    /// </summary>
-    public bool IsUnityTestProject() =>
-        UnityTestAssemblyReferences.All(reference =>
-            analyzerResult.References?.Any(path =>
-                string.Equals(Path.GetFileNameWithoutExtension(path), reference, StringComparison.OrdinalIgnoreCase)) == true);
+
+        /// <summary>
+        /// Checks whether an analysis result references the assemblies that identify a Unity test assembly.
+        /// </summary>
+        public bool IsUnityTestProject() =>
+            UnityTestAssemblyReferences.All(reference =>
+                analyzerResult.References?.Any(path =>
+                    string.Equals(Path.GetFileNameWithoutExtension(path), reference, StringComparison.OrdinalIgnoreCase)) == true);
 
     private bool IsTestProject(List<string>? details = null)
     {
@@ -394,9 +395,7 @@ public static class IAnalyzerResultExtensions
             .ToImmutableDictionary(
                 keyValuePair => $"build_property.{keyValuePair.Key}",
                 keyValuePair => keyValuePair.Value,
-                keyComparer: KeyComparer))
-    {
-    }
+                keyComparer: KeyComparer));
 
     private sealed class EmptyAnalyzerConfigOptions()
         : DictionaryAnalyzerConfigOptions(
