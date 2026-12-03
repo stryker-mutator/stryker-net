@@ -48,7 +48,7 @@ Directory structure:
 ### Pre requisites
 
 Before starting any work you should always verify that there are no identical issues/pr's outstanding. Always use the github cli to check for related work.
-When an issue or pull request already exists for the users ask, always contribute to the existing work by commenting/reviewing instead of creating duplicate submissions.
+When a matching pull request already exists, contribute by commenting/reviewing instead of opening a duplicate pull request. When only an issue exists, coordinate the work on that issue and link any implementation pull request to it rather than opening a duplicate issue.
 
 ### Code Standards
 
