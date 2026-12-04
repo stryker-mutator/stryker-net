@@ -5,6 +5,12 @@ on:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override, e.g. 6.0.0 or 5.3.0-rc.1. Leave empty to autodetect from conventional commits.'
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: release
@@ -15,8 +21,14 @@ permissions:
 
 jobs:
   release-please:
-    name: Maintain the release pull request
+    name: Run release-please
     runs-on: ubuntu-latest
+    # Release pull requests are opened on demand via workflow_dispatch.
+    # A push to master only acts when it merges a release pull request,
+    # so pushes of regular code never create or update release pull requests.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.head_commit.message, 'chore(release): dotnet-stryker ')
     # Release-please writes through the GitHub App token below, so the workflow
     # token only needs read access here.
     permissions:
@@ -39,12 +51,18 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Run release-please
-        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # Manual run: open (or refresh) the release pull request only.
+          skip-github-release: ${{ github.event_name == 'workflow_dispatch' }}
+          # Merged release pull request: create the tag and GitHub release only.
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
+          # Version override from the Run workflow form; empty means autodetect.
+          release-as: ${{ inputs.version }}
 
   build:
     name: Build NuGet packages
