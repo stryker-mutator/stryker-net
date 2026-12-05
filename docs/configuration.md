@@ -176,18 +176,17 @@ Config file: `"target-framework": "netcoreapp3.1"`
 
 If the project targets multiple frameworks, this way you can specify the particular framework to build against. If you specify a non-existent target, Stryker will build the project against a random one (or the only one if so).
 
-### `property` &lt;`string[]`&gt;
+### `build-property` &lt;`string[]`&gt;
 Default: `null`
-Command line: `[-bp|--property] "MyProperty=MyValue"`
+Command line: `[-bp|--build-property] "MyProperty=MyValue"`
 Config file: `"build-properties": ["MyProperty=MyValue", "AnotherProperty=AnotherValue"]`
 
-Allows you to specify additional MSBuild properties to pass to the build. This parameter can be specified as
-many times as needed.
+Allows you to specify additional MSBuild properties to pass to the build. The CLI parameter must be specified foreach property you want to define.
 
 Notes:
 -  _When Stryker fails to build the project, it may provide hints to add properties that should fix the problem._
 - _`DesignTimeBuild`: When set to false, Stryker uses a regular build for project analysis instead of its customized own._
-- _`Configuration` and `Platform`: You can not specify them, use the dedicated options instead._
+- _`Configuration` and `Platform`: You can not specify them here, use the dedicated option, [Configuration option](#configuration-string), instead._
 - _This feature is intended as a workaround for build issues, not as customization capacity._
 
 ### `project-info.name` &lt;`string`&gt;
