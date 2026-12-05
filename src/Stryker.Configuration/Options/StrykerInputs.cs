@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using System.IO.Abstractions;
 using System.Linq;
 using Stryker.Abstractions;
@@ -219,12 +221,16 @@ public class StrykerInputs(IFileSystem? fileSystem = null)
         }
 
         //check for conflicting options with build properties
-        if (_strykerOptionsCache.BuildProperties.TryGetValue("Configuration", out var configuration) && !string.IsNullOrEmpty(configuration) && _strykerOptionsCache.Configuration!= configuration)
+        if (_strykerOptionsCache.BuildProperties.TryGetValue("Configuration", out var configuration)
+            && !string.IsNullOrEmpty(configuration)
+            && !string.Equals(_strykerOptionsCache.Configuration, configuration, StringComparison.InvariantCultureIgnoreCase))
         {
             throw new InputException("Please use the configuration option instead of defining the Configuration build property");
         }
 
-        if (_strykerOptionsCache.BuildProperties.TryGetValue("Platform", out var platform) && !string.IsNullOrEmpty(platform) && _strykerOptionsCache.Platform!= platform)
+        if (_strykerOptionsCache.BuildProperties.TryGetValue("Platform", out var platform)
+            && !string.IsNullOrEmpty(platform)
+            && !string.Equals(_strykerOptionsCache.Platform, platform, StringComparison.InvariantCultureIgnoreCase))
         {
             throw new InputException("Please use the configuration option to select the platform instead of defining the Platform build property");
         }

@@ -37,7 +37,7 @@ public class MsBuildHelper
 
     private static string QuotesIfNeeded(string parameter)
     {
-        if (!parameter.Contains(' ') || parameter.Length < 3 || (parameter[0] == '"' && parameter[^1] == '"'))
+        if (!parameter.ContainsAny(' ', ';') || parameter.Length < 3 || (parameter[0] == '"' && parameter[^1] == '"'))
         {
             return parameter;
         }

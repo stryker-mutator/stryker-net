@@ -1,7 +1,5 @@
 
 using System.Collections.Generic;
-using System.Text;
-using Microsoft.Build.Logging.StructuredLogger;
 using Stryker.Abstractions.Exceptions;
 
 namespace Stryker.Configuration.Options.Inputs;
@@ -22,46 +20,12 @@ public class BuildPropertiesInput: Input<IEnumerable<string>>
         }
         foreach (var block in SuppliedInput)
         {
-            var index = 0;
-            var parts = new StringBuilder[2];
-            parts[0] = new StringBuilder();
-            parts[1] = new StringBuilder();
-            var inQuotes = false;
-            foreach (var car in block)
+            var parts = block.Split('=', 2);
+            if (parts.Length != 2)
             {
-                if (car=='"')
-                {
-                    inQuotes = !inQuotes;
-                    continue;
-                }
-                if (inQuotes)
-                {
-                    parts[index].Append(car);
-                    continue;
-                }
-
-                switch (car)
-                {
-                    case '=' when index != 0:
-                        throw new InputException($"Invalid build property format: '{block}'. Expected format is 'key=value'.");
-                    case '=':
-                        index = 1;
-                        continue;
-                    case ';':
-                        result[parts[0].ToString()] = parts[1].ToString();
-                        index = 0;
-                        parts[0].Clear();
-                        parts[1].Clear();
-                        break;
-                    default:
-                        parts[index].Append(car);
-                        break;
-                }
+                throw new InputException($"Invalid build property format: '{block}'. Expected format is 'key=value'.");
             }
-            if (parts[0].Length > 0)
-            {
-                result[parts[0].ToString()] = parts[1].ToString();
-            }
+            result[parts[0].Trim()] = parts[1].Trim();
         }
         return result;
     }

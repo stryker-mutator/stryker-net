@@ -59,6 +59,6 @@
       "provider": ""
     },
     "test-case-filter": "(FullyQualifiedName~UnitTest1&TestCategory=CategoryA)|Priority=1",
-    "build-properties" : [ "DesignTimeBuild=false" ]
+    "build-properties" : [ "DesignTimeBuild=false", "OutDir=./"]
   }
 }

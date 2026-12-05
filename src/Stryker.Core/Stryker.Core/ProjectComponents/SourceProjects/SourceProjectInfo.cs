@@ -16,8 +16,6 @@ public class SourceProjectInfo(IAnalyzerResult analyzerResult, ITestProjectsInfo
 
     public IAnalyzerResult AnalyzerResult { get; } = analyzerResult;
 
-    public bool IsValid => valid;
-
     public ITestProjectsInfo? TestProjectsInfo { get; } = testProjectsInfo;
 
     /// <summary>

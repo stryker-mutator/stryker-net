@@ -141,9 +141,7 @@ public class ProjectsTracker
             _logger.LogInformation("Building solution {SolutionPathName}.",
                 _fileSystem.Path.GetRelativePath(_options.WorkingDirectory, SolutionFilePath));
 
-            buildProcess.InitialBuild(
-                framework,
-                SolutionFilePath, _options.BuildProperties, Configuration, Platform,
+            buildProcess.InitialBuild( framework, SolutionFilePath, _options.BuildProperties, Configuration, Platform,
                 TargetFramework, MsBuildPath(results));
             _solutionBuilt = true;
         }

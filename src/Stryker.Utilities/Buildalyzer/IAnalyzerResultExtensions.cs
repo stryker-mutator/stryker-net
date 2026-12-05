@@ -165,7 +165,6 @@ public static class IAnalyzerResultExtensions
         public bool IsValid() => analyzerResult.Succeeded || (analyzerResult.SourceFiles.Length > 0 && analyzerResult.References.Length > 0)
                                                           || (analyzerResult.IsTestProject() && analyzerResult.Properties.ContainsKey("TargetDir") && analyzerResult.ProjectReferences.Any());
 
-
         /// <summary>
         /// Checks if a project analysis is valid for all given target frameworks. If no target frameworks are given, it checks if the overall analysis was successful.
         /// </summary>
@@ -218,7 +217,6 @@ public static class IAnalyzerResultExtensions
             .GetPropertyOrDefault("ProjectTypeGuids", "")
             .Contains(TestProjectTypeGuid);
         details?.Add($"Project has known test project Guid ({TestProjectTypeGuid})");
-        details?.Add($"Project has known test project Guid ({TestProjectTypeGuid}).");
         return asGuid;
     }
 
