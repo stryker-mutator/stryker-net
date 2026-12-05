@@ -1,0 +1,126 @@
+name: release
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override, e.g. 6.0.0 or 5.3.0-rc.1. Leave empty to autodetect from conventional commits.'
+        required: false
+        type: string
+        default: ''
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    name: Run release-please
+    runs-on: ubuntu-latest
+    # Release pull requests are opened on demand via workflow_dispatch.
+    # A push to master only acts when it merges a release pull request,
+    # so pushes of regular code never create or update release pull requests.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.head_commit.message, 'chore(release): dotnet-stryker ')
+    # Release-please writes through the GitHub App token below, so the workflow
+    # token only needs read access here.
+    permissions:
+      contents: read
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      # Release pull requests opened with GITHUB_TOKEN do not trigger the other
+      # workflows (unit tests, integration tests and the PR linter). Opening
+      # them with a GitHub App token makes those checks run on release PRs.
+      - name: Create GitHub App token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: app-token
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Scope the token to the permissions release-please needs (least privilege).
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Run release-please
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # Manual run: open (or refresh) the release pull request only.
+          skip-github-release: ${{ github.event_name == 'workflow_dispatch' }}
+          # Merged release pull request: create the tag and GitHub release only.
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
+          # Version override from the Run workflow form; empty means autodetect.
+          release-as: ${{ inputs.version }}
+
+  build:
+    name: Build NuGet packages
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # for build provenance attestation
+      attestations: write # for build provenance attestation
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: |
+            8.x
+            10.x
+      - name: Pack dotnet-stryker
+        working-directory: src/Stryker.CLI/Stryker.CLI
+        run: dotnet pack --configuration Release --output '${{ github.workspace }}/artifacts'
+      - name: Pack stryker
+        working-directory: src/Stryker.Core/Stryker.Core
+        run: dotnet pack --configuration Release --output '${{ github.workspace }}/artifacts'
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: ${{ github.workspace }}/artifacts/*.nupkg
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nuget-packages
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish to NuGet
+    needs: build
+    runs-on: ubuntu-latest
+    # Manual approval by the maintainers team; self-review is prevented by the
+    # environment protection rules.
+    environment: nuget-release
+    permissions:
+      contents: read
+      id-token: write # required for NuGet trusted publishing (OIDC)
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: nuget-packages
+          path: artifacts
+      - name: NuGet login (OIDC to temporary API key)
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push packages to NuGet
+        run: dotnet nuget push artifacts/*.nupkg --api-key '${{ steps.login.outputs.NUGET_API_KEY }}' --source https://api.nuget.org/v3/index.json --skip-duplicate

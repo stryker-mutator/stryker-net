@@ -1,3 +1,7 @@
+// DEPRECATED: releases are handled by release-please and GitHub Actions (see
+// .github/workflows/release.yml and RELEASING.md). This script is kept only as
+// an emergency fallback and should be removed after the first successful
+// release-please release, together with its npm devDependencies.
 const { execSync } = require('child_process');
 const readline = require('readline');
 const fs = require('fs');
