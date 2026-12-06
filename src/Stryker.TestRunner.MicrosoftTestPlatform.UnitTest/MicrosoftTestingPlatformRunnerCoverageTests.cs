@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
@@ -844,6 +845,177 @@ public class MicrosoftTestingPlatformRunnerCoverageTests
         finally
         {
             if (File.Exists(basePath)) File.Delete(basePath);
+        }
+    }
+
+    // Processes a test starts inherit the relay environment of the test host, so when they run the
+    // mutated assembly (a fixture re-launching the test assembly, for one) they get relays of their own.
+    // Those stop answering once the process exits: waiting on them burned the full ack timeout and
+    // marked the test Dubious, and their coverage file was read again for every later test.
+
+    // int.MaxValue is above the process id limit of every supported OS
+    private const int ExitedProcessId = int.MaxValue;
+
+    private static string RelaySuffix(int processId) => $"{processId}-{Guid.NewGuid():N}";
+
+    [TestMethod, Timeout(10000)]
+    public async Task EpochRelay_WaitForAllAcks_DoesNotWaitForTheRelayOfAnExitedProcess()
+    {
+        var runnerId = 717;
+        var basePath = Path.Combine(Path.GetTempPath(), $"stryker-epoch-{runnerId}-exited.txt");
+        var hostSuffix = RelaySuffix(Environment.ProcessId);
+        var hostRelay = WriteEpochRelayFile(basePath, hostSuffix, request: 0, ack: 0);
+        var killedChildRelay = WriteEpochRelayFile(basePath, RelaySuffix(ExitedProcessId), request: 0, ack: 0);
+        var flushedChildRelay = WriteEpochRelayFile(basePath, RelaySuffix(Environment.ProcessId), request: 0, ack: MicrosoftTestingPlatformRunner.EpochRelayExitedAck);
+
+        try
+        {
+            using var runner = CreateRunner(runnerId);
+            runner.InitializeEpochFile(basePath);
+
+            var requestedRelays = runner.BroadcastEpochRequest(basePath, 1);
+            requestedRelays.Count.ShouldBe(3);
+
+            (await runner.WaitForAllEpochAcksAsync(requestedRelays, 1, TimeSpan.FromMilliseconds(200)))
+                .ShouldBeFalse("the relay of a running process must still be waited on");
+
+            WriteEpochRelayFile(basePath, hostSuffix, request: 1, ack: 1);
+            var stopwatch = Stopwatch.StartNew();
+
+            var acked = await runner.WaitForAllEpochAcksAsync(requestedRelays, 1, TimeSpan.FromSeconds(5));
+
+            acked.ShouldBeTrue("relays of exited processes have nothing left to flush");
+            stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        }
+        finally
+        {
+            foreach (var path in new[] { basePath, hostRelay, killedChildRelay, flushedChildRelay })
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "Child killed before flushing")]
+    [DataRow(false, DisplayName = "Child flushed on exit")]
+    public void ReleaseRelaysOfExitedProcesses_ShouldForgetExitedProcesses_AndTellWhenCoverageWasLost(bool childKilled)
+    {
+        using var runner = CreateRunner(718);
+        var coverageFilePath = runner.GetPerTestCoverageFilePath("/some/dir/Tests.dll");
+        var epochFilePath = runner.GetPerTestEpochFilePath("/some/dir/Tests.dll");
+        var hostSuffix = RelaySuffix(Environment.ProcessId);
+        var childSuffix = RelaySuffix(ExitedProcessId);
+        var hostFiles = new[]
+        {
+            WriteEpochRelayFile(epochFilePath, hostSuffix, request: 1, ack: 1),
+            SuffixedPath(coverageFilePath, hostSuffix)
+        };
+        var childFiles = new[]
+        {
+            WriteEpochRelayFile(epochFilePath, childSuffix, request: 1, ack: childKilled ? 0 : MicrosoftTestingPlatformRunner.EpochRelayExitedAck),
+            SuffixedPath(coverageFilePath, childSuffix)
+        };
+        File.WriteAllText(hostFiles[1], "1;");
+        File.WriteAllText(childFiles[1], "2;5");
+
+        try
+        {
+            var (covered, staticMutants, coverageLost) =
+                runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+
+            coverageLost.ShouldBe(childKilled, "only a process that never flushed on exit can have lost coverage");
+            covered.ShouldContain(2, "the exited process's persisted coverage must be read before its file is deleted");
+            staticMutants.ShouldContain(5, "the exited process's static coverage must also be read before deletion");
+            foreach (var path in childFiles)
+            {
+                File.Exists(path).ShouldBeFalse($"{Path.GetFileName(path)} would credit every later test with the child's coverage");
+            }
+            foreach (var path in hostFiles)
+            {
+                File.Exists(path).ShouldBeTrue($"{Path.GetFileName(path)} belongs to the running host");
+            }
+        }
+        finally
+        {
+            foreach (var path in hostFiles.Concat(childFiles).Concat(new[] { epochFilePath }))
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ReleaseRelaysOfExitedProcesses_ShouldKeepRelayAndCoverage_WhenFlushedCoverageCannotBeRead()
+    {
+        using var runner = CreateRunner(719);
+        var coverageFilePath = runner.GetPerTestCoverageFilePath("/some/dir/Tests.dll");
+        var epochFilePath = runner.GetPerTestEpochFilePath("/some/dir/Tests.dll");
+        var childSuffix = RelaySuffix(ExitedProcessId);
+        var childCoverage = SuffixedPath(coverageFilePath, childSuffix);
+        var childRelay = WriteEpochRelayFile(
+            epochFilePath, childSuffix, request: 1, ack: MicrosoftTestingPlatformRunner.EpochRelayExitedAck);
+        Directory.CreateDirectory(childCoverage);
+
+        try
+        {
+            var (_, _, coverageLost) = runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+
+            coverageLost.ShouldBeTrue("the test must not be reported Normal when the final file was not consumed");
+            File.Exists(childRelay).ShouldBeTrue("the relay must remain so its late coverage can still be recovered");
+            Directory.Exists(childCoverage).ShouldBeTrue("the unread flushed coverage must not be discarded");
+        }
+        finally
+        {
+            if (File.Exists(childRelay))
+            {
+                File.Delete(childRelay);
+            }
+            if (Directory.Exists(childCoverage))
+            {
+                Directory.Delete(childCoverage);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void ReleaseRelaysOfExitedProcesses_ShouldRetireKilledRelay_WhenCoverageIsMissing()
+    {
+        using var runner = CreateRunner(721);
+        var coverageFilePath = runner.GetPerTestCoverageFilePath("/some/dir/Tests.dll");
+        var epochFilePath = runner.GetPerTestEpochFilePath("/some/dir/Tests.dll");
+        var childCoverage = SuffixedPath(coverageFilePath, RelaySuffix(ExitedProcessId));
+        var childRelay = WriteEpochRelayFile(epochFilePath, RelaySuffix(ExitedProcessId), request: 1, ack: 0);
+
+        try
+        {
+            var (_, _, coverageLost) = runner.ReleaseRelaysOfExitedProcesses(epochFilePath, coverageFilePath);
+
+            coverageLost.ShouldBeTrue("a child killed before flushing has lost coverage");
+            File.Exists(childRelay).ShouldBeFalse("a dead unacknowledged child cannot write a later relay update");
+            File.Exists(childCoverage).ShouldBeFalse("no partial coverage should remain to be attributed to another test");
+        }
+        finally
+        {
+            foreach (var path in new[] { childRelay, childCoverage })
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("stryker-epoch-1-2-ab12cd34-My-Assembly-0a1b-42-0123456789abcdef0123456789abcdef.txt", true, 42)]
+    [DataRow("stryker-epoch-1-2-ab12cd34-My-Assembly-0a1b-FirstMutatedAssembly.txt", false, 0)]
+    [DataRow("stryker-epoch-1-2-ab12cd34-My-Assembly-0a1b-0123456789abcdef0123456789abcdef.txt", false, 0)]
+    [DataRow("stryker-epoch-1-2-ab12cd34-My-Assembly-0a1b-0-0123456789abcdef0123456789abcdef.txt", false, 0)]
+    public void TryGetRelayOwnerProcessId_ShouldReadTheProcessIdFromTheEndOfTheName(string fileName, bool expected, int expectedProcessId)
+    {
+        MicrosoftTestingPlatformRunner.TryGetRelayOwnerProcessId(Path.Combine(Path.GetTempPath(), fileName), out var processId)
+            .ShouldBe(expected);
+        if (expected)
+        {
+            processId.ShouldBe(expectedProcessId);
         }
     }
 
