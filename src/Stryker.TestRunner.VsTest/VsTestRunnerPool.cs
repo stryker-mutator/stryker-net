@@ -121,6 +121,7 @@ public sealed class VsTestRunnerPool : ITestRunner
             runner.Dispose();
         }
         _runnerAvailableHandler.Dispose();
+        Context.Dispose();
     }
 
     private IEnumerable<ICoverageRunResult> ConvertCoverageResult(IEnumerable<TestResult> testResults, bool perIsolatedTest)
