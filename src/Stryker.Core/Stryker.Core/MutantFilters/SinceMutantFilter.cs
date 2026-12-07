@@ -36,14 +36,14 @@ public class SinceMutantFilter : IMutantFilter
             {
                 foreach (var changedFile in _diffResult.ChangedSourceFiles)
                 {
-                    _logger.LogInformation("Changed file {ChangedFile}", changedFile);
+                    _logger.LogDebug("Changed file {ChangedFile}", changedFile);
                 }
             }
             if (_diffResult.ChangedTestFiles != null)
             {
                 foreach (var changedFile in _diffResult.ChangedTestFiles)
                 {
-                    _logger.LogInformation("Changed test file {ChangedFile}", changedFile);
+                    _logger.LogDebug("Changed test file {ChangedFile}", changedFile);
                 }
             }
         }

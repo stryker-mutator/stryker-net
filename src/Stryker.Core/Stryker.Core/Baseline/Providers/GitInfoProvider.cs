@@ -12,16 +12,14 @@ namespace Stryker.Core.Baseline.Providers;
 public class GitInfoProvider : IGitInfoProvider
 {
     private readonly IStrykerOptions _options;
-    private readonly string _repositoryPath;
     private readonly ILogger<GitInfoProvider> _logger;
 
     public IRepository Repository { get; }
 
-    public string RepositoryPath => _repositoryPath ?? RemoveEndingGit(LibGit2Sharp.Repository.Discover(_options.ProjectPath));
+    public string RepositoryPath { get; }
 
-    public GitInfoProvider(IStrykerOptions options, IRepository repository = null, string repositoryPath = null, ILogger<GitInfoProvider> logger = null)
+    public GitInfoProvider(IStrykerOptions options, IRepository repository = null, ILogger<GitInfoProvider> logger = null)
     {
-        _repositoryPath = repositoryPath;
         _options = options;
         _logger = logger ?? ApplicationLogging.LoggerFactory.CreateLogger<GitInfoProvider>();
 
@@ -30,7 +28,15 @@ public class GitInfoProvider : IGitInfoProvider
             return;
         }
 
-        Repository = repository ?? CreateRepository();
+        if (repository == null)
+        {
+            Repository = new Repository(LibGit2Sharp.Repository.Discover(_options.ProjectPath));
+        }
+        else
+        {
+            Repository = repository;
+        }
+        RepositoryPath = Repository.Info.WorkingDirectory;
     }
 
     private static string RemoveEndingGit(string fileName)
@@ -71,9 +77,6 @@ public class GitInfoProvider : IGitInfoProvider
 
     public Commit DetermineCommit()
         => GetTargetCommit() ?? throw new InputException($"No branch or tag or commit found with given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
-
-    private IRepository CreateRepository()
-        => string.IsNullOrEmpty(RepositoryPath) ? throw new InputException("Could not locate git repository. Unable to determine git diff to filter mutants. Did you run inside a git repo? If not please disable the 'since' feature.") : new Repository(RepositoryPath);
 
     private Commit GetTargetCommit()
     {

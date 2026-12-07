@@ -18,20 +18,6 @@ namespace Stryker.Core.UnitTest.DashboardCompare;
 public class GitInfoProviderTests : TestBase
 {
     [TestMethod]
-    public void WhenProvidedReturnsRepositoryPath()
-    {
-        var repository = new Mock<IRepository>(MockBehavior.Strict);
-
-        var options = new StrykerOptions()
-        {
-            Since = true,
-        };
-        var target = new GitInfoProvider(options, repository.Object, "path", Mock.Of<ILogger<GitInfoProvider>>());
-
-        target.RepositoryPath.ShouldBe("path");
-    }
-
-    [TestMethod]
     public void DoesNotCheckForRepositoryPathWhenDisabled()
     {
         var repository = new Mock<IRepository>(MockBehavior.Strict);
@@ -40,7 +26,7 @@ public class GitInfoProviderTests : TestBase
         {
             Since = false,
         };
-        var target = new GitInfoProvider(options, repository.Object, null);
+        var target = new GitInfoProvider(options, repository.Object);
 
         target.Repository.ShouldBe(null);
     }
@@ -182,18 +168,6 @@ public class GitInfoProviderTests : TestBase
         res.ShouldBe("master");
 
         repositoryMock.Verify();
-    }
-
-    [TestMethod]
-    public void CreateRepository_Throws_InputException_When_RepositoryPath_Empty()
-    {
-        static void act() => new GitInfoProvider(new StrykerOptions()
-        {
-            Since = true,
-        }, repositoryPath: string.Empty);
-
-        Should.Throw<InputException>(act)
-            .Message.ShouldBe("Could not locate git repository. Unable to determine git diff to filter mutants. Did you run inside a git repo? If not please disable the 'since' feature.");
     }
 
     [TestMethod]

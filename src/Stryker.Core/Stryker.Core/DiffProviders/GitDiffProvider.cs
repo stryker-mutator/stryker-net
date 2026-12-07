@@ -52,7 +52,8 @@ public class GitDiffProvider : IDiffProvider
                     : testProject + Path.DirectorySeparatorChar)
             .ToArray();
 
-        foreach (var patchChanges in repository.Diff.Compare<Patch>(commit.Tree, DiffTargets.WorkingDirectory))
+        var patchChangeses = repository.Diff.Compare<Patch>(commit.Tree, DiffTargets.WorkingDirectory).ToList();
+        foreach (var patchChanges in patchChangeses)
         {
             var diffPath = FilePathUtils.NormalizePathSeparators(Path.Combine(_gitInfoProvider.RepositoryPath, patchChanges.Path));
 
