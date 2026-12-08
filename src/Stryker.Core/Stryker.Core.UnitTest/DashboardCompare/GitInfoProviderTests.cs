@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -63,6 +64,21 @@ public class GitInfoProviderTests : TestBase
         // Act
         Action result = () => target.GetCurrentBranchName();
 
+        // Assert
+        result.ShouldThrow<InputException>();
+    }
+
+    [TestMethod]
+    public void TryToDiscoverRepository()
+    {
+        // Arrange
+        var options = new StrykerOptions{
+            ProjectPath = Path.GetPathRoot("."),
+            Since = true
+        };
+
+        // Act
+        Action result = () => new GitInfoProvider(options);
         // Assert
         result.ShouldThrow<InputException>();
     }

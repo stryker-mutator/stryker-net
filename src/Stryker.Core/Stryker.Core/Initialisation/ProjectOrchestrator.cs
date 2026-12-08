@@ -71,11 +71,13 @@ public sealed class ProjectOrchestrator(
         }
         catch (AggregateException e)
         {
-            //
+            // favor the first InputException if there is one, otherwise throw the original exception
             if (e.InnerExceptions.FirstOrDefault( ex => ex is InputException) is {} inner)
             {
                 throw inner;
             }
+
+            throw;
         }
 
         return mutationTestProcesses;

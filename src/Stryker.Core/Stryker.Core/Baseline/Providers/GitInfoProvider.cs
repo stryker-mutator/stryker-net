@@ -27,21 +27,14 @@ public class GitInfoProvider : IGitInfoProvider
             return;
         }
 
-        if (repository == null)
-        {
-            var discover = LibGit2Sharp.Repository.Discover(_options.ProjectPath);
-            if (string.IsNullOrEmpty(discover))
-            {
-                throw new InputException("Could not locate git repository. Unable to determine git diff to filter mutants. Did you run inside a git repo? If not please disable the 'since' feature.");
-            }
-            Repository = new Repository(discover);
-        }
-        else
-        {
-            Repository = repository;
-        }
+        Repository = repository ?? FindRepository();
         RepositoryPath = Repository.Info.WorkingDirectory;
     }
+
+    private IRepository FindRepository() =>
+        string.IsNullOrEmpty(LibGit2Sharp.Repository.Discover(_options.ProjectPath))
+            ? throw new InputException("Could not locate git repository. Unable to determine git diff to filter mutants. Did you run inside a git repo? If not please disable the 'since' feature.")
+            : new Repository(LibGit2Sharp.Repository.Discover(_options.ProjectPath));
 
     public string GetCurrentBranchName()
     {
