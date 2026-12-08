@@ -10,6 +10,14 @@ namespace Stryker.Core.MutantFilters;
 /// </summary>
 public interface IMutantFilter
 {
+
+    /// <summary>
+    /// Initializes the mutant filter with the given options.
+    /// </summary>
+    /// <param name="options"></param>
+    /// <returns>true if the session can continue</returns>
+    bool Init(IStrykerOptions options);
+
     /// <summary>
     /// Filters the mutants.
     /// </summary>

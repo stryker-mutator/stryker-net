@@ -15,6 +15,8 @@ public class IgnoreMutationMutantFilter : IMutantFilter
     public MutantFilter Type => MutantFilter.IgnoreMutation;
     public string DisplayName => "mutation type filter";
 
+    public bool Init(IStrykerOptions options) => true;
+
     /// <inheritdoc />
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) => mutants.Where(mutant => !options.ExcludedMutations.Contains(mutant.Mutation.Type));
 }

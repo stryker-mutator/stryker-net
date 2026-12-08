@@ -34,6 +34,13 @@ public class CsharpMutationProcess : IMutationProcess
     public void Mutate(MutationTestInput input, IStrykerOptions options)
     {
         _options = options;
+        _mutantFilter ??= MutantFilterFactory.Create(_options, input);
+        if (!_mutantFilter.Init(options))
+        {
+            // filters aborted the run
+            _logger.LogInformation("A filter has aborted the run, no mutants will be created");
+            return;
+        }
         var projectInfo = (ProjectComponent) input.SourceProjectInfo.ProjectContents;
         var orchestrator = new CsharpMutantOrchestrator(new MutantPlacer(input.SourceProjectInfo.CodeInjector), options: _options);
         var compilingProcess = new CsharpCompilingProcess(input, options: _options);
@@ -140,7 +147,6 @@ public class CsharpMutationProcess : IMutationProcess
 
     public void FilterMutants(MutationTestInput input)
     {
-        _mutantFilter ??= MutantFilterFactory.Create(_options, input);
         foreach (var file in input.SourceProjectInfo.ProjectContents.GetAllFiles())
         {
             // CompileError is a final status and can not be changed during filtering.

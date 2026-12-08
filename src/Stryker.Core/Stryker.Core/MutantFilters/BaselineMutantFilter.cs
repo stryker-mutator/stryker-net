@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Stryker.Abstractions;
 using Stryker.Abstractions.Baseline;
@@ -45,6 +44,7 @@ public class BaselineMutantFilter : IMutantFilter
         }
     }
 
+    public bool Init(IStrykerOptions options) => true;
 
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file,
         IStrykerOptions options)

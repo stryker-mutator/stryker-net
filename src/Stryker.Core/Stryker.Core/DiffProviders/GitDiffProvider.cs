@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -15,12 +16,17 @@ public class GitDiffProvider : IDiffProvider
     public ITestSet Tests { get; }
     private readonly IStrykerOptions _options;
     private readonly IGitInfoProvider _gitInfoProvider;
+    private readonly List<string> _testProjects;
+    private Commit _commit;
 
-    public GitDiffProvider(IStrykerOptions options, ITestSet tests, IGitInfoProvider gitInfoProvider = null)
+    public GitDiffProvider(IStrykerOptions options, List<string> testProjectFolders, ITestSet tests,
+        IGitInfoProvider gitInfoProvider = null)
     {
         Tests = tests;
         _options = options;
+        _testProjects = testProjectFolders ?? [];
         _gitInfoProvider = gitInfoProvider ?? new GitInfoProvider(options);
+        _commit = _gitInfoProvider.DetermineCommit();
     }
 
     public DiffResult ScanDiff()
@@ -33,14 +39,13 @@ public class GitDiffProvider : IDiffProvider
 
         // A git repository has been detected, calculate the diff to filter
         var repository = _gitInfoProvider.Repository;
-        var commit = _gitInfoProvider.DetermineCommit();
 
-        if (commit == null)
+        if (_commit == null)
         {
             throw new InputException("Could not find a commit to diff. Please check you have provided the correct committish for 'since'.");
         }
 
-        var testProjects = _options.TestProjects.ToList();
+        var testProjects = _testProjects.ToList();
         if (!testProjects.Any())
         {
             testProjects.Add(_options.ProjectPath);
@@ -52,7 +57,7 @@ public class GitDiffProvider : IDiffProvider
                     : testProject + Path.DirectorySeparatorChar)
             .ToArray();
 
-        var patchChangeses = repository.Diff.Compare<Patch>(commit.Tree, DiffTargets.WorkingDirectory).ToList();
+        var patchChangeses = repository.Diff.Compare<Patch>(_commit.Tree, DiffTargets.WorkingDirectory).ToList();
         foreach (var patchChanges in patchChangeses)
         {
             var diffPath = FilePathUtils.NormalizePathSeparators(Path.Combine(_gitInfoProvider.RepositoryPath, patchChanges.Path));

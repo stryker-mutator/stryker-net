@@ -80,8 +80,27 @@ public class GitInfoProvider : IGitInfoProvider
 
     private Commit GetTargetCommit()
     {
+        // It looks like a commit hash, try to find the commit by hash
+        if (_options.SinceTarget.Length == 40)
+        {
+            var commit = Repository.Lookup(new ObjectId(_options.SinceTarget)) as Commit;
+
+            if (commit != null)
+            {
+                _logger.LogDebug("Found commit {commit} for diff target {gitDiffTarget}", commit.Sha, _options.SinceTarget);
+                return commit;
+            }
+        }
         _logger.LogDebug("Looking for branch matching {gitDiffTarget}", _options.SinceTarget);
-        foreach (var branch in Repository.Branches)
+
+        var repositoryBranches = Repository.Branches.ToList();
+        if (repositoryBranches.FirstOrDefault(b => b.FriendlyName == _options.SinceTarget) is { } foundBranch)
+        {
+            _logger.LogDebug("Found branch {branch} for diff target {gitDiffTarget}", foundBranch.FriendlyName, _options.SinceTarget);
+            return foundBranch.Tip;
+        }
+
+        foreach (var branch in repositoryBranches)
         {
             try
             {
@@ -116,18 +135,16 @@ public class GitInfoProvider : IGitInfoProvider
             return tagCommit;
         }
 
-        // It's a commit!
-        if (_options.SinceTarget.Length == 40)
+        // this may be an abbreviated commit hash, try to find the commit by hash
+        var candidates = Repository.Commits.Where(c => c.Sha.StartsWith(_options.SinceTarget)).ToList();
+        switch (candidates.Count)
         {
-            var commit = Repository.Lookup(new ObjectId(_options.SinceTarget)) as Commit;
-
-            if (commit != null)
-            {
-                _logger.LogDebug("Found commit {commit} for diff target {gitDiffTarget}", commit.Sha, _options.SinceTarget);
-                return commit;
-            }
+            case 1:
+                _logger.LogDebug("Found commit {commit} for diff target {gitDiffTarget}", candidates[0].Sha, _options.SinceTarget);
+                return candidates[0];
+            case > 1:
+                throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
         }
-
         return null;
     }
 }
