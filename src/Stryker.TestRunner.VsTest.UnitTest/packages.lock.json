@@ -561,7 +561,7 @@
           "Stryker.Regex.Parser": "[1.0.0, )",
           "Stryker.TestRunner": "[5.2.0, )",
           "Stryker.Utilities": "[5.2.0, )",
-          "TestableIO.System.IO.Abstractions.TestingHelpers": "[23.1.0, )",
+          "TestableIO.System.IO.Abstractions.TestingHelpers": "[23.1.1, )",
           "stryker": "[5.2.0, )"
         }
       },
@@ -934,19 +934,19 @@
       },
       "TestableIO.System.IO.Abstractions.TestingHelpers": {
         "type": "CentralTransitive",
-        "requested": "[23.1.0, )",
-        "resolved": "23.1.0",
-        "contentHash": "VEUGfp8BvWTbqIz2wKuijEsOwYW9mdAgDmvByjIZVuYv9Po/acEETFax6svxa+0/aPw//yYbDOiBeH4xlmoDYw==",
+        "requested": "[23.1.1, )",
+        "resolved": "23.1.1",
+        "contentHash": "QuWLpmMyeWlgVTfGNRyVSB1hrdp/Ck5WqI4vyRNkX77x95kxVkRjHVelq3yGi8No6HKZLzMxx/8qiWqlWfynDw==",
         "dependencies": {
-          "TestableIO.System.IO.Abstractions.Wrappers": "23.1.0",
+          "TestableIO.System.IO.Abstractions.Wrappers": "23.1.1",
           "Testably.Abstractions.FileSystem.Interface": "11.1.0"
         }
       },
       "TestableIO.System.IO.Abstractions.Wrappers": {
         "type": "CentralTransitive",
         "requested": "[23.1.0, )",
-        "resolved": "23.1.0",
-        "contentHash": "GQLGGQQ11UPcP2dKmmNqRtynom5i7TLI+gJosfxAazuH4KObUQv19DxCugO9YFxvTCRk6QCm02Tb/EYYg8oJkw==",
+        "resolved": "23.1.1",
+        "contentHash": "JxCzAnfAUxLcv+D2sQmuhXlgTffEDrGhL+nUW6jiduvHTzdtAvv5oT4fH/8t9xc6JqGGj9WcF+Uj7OTNuxGyGQ==",
         "dependencies": {
           "Testably.Abstractions.FileSystem.Interface": "11.1.0"
         }
