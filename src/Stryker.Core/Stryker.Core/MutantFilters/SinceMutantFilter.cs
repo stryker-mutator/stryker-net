@@ -16,7 +16,7 @@ public class SinceMutantFilter : IMutantFilter
     private readonly DiffResult _diffResult;
     private readonly ITestSet _tests;
     private readonly ILogger<SinceMutantFilter> _logger;
-    private bool isValid;
+    private readonly bool _isValid;
 
     public MutantFilter Type => MutantFilter.Since;
     public string DisplayName => "since filter";
@@ -30,13 +30,13 @@ public class SinceMutantFilter : IMutantFilter
 
         if (_diffResult == null)
         {
-            isValid = true;
+            _isValid = true;
             return;
         }
 
         _logger.LogInformation("{ChangedFilesCount} files changed", (_diffResult.ChangedSourceFiles?.Count ?? 0) + (_diffResult.ChangedTestFiles?.Count ?? 0));
 
-        isValid = _diffResult.ChangedSourceFiles == null || _diffResult.ChangedSourceFiles.Count > 0 || _diffResult.ChangedTestFiles == null || _diffResult.ChangedTestFiles.Count > 0;
+        _isValid = _diffResult.ChangedSourceFiles == null || _diffResult.ChangedSourceFiles.Count > 0 || _diffResult.ChangedTestFiles == null || _diffResult.ChangedTestFiles.Count > 0;
         if (_diffResult.ChangedSourceFiles != null)
         {
             foreach (var changedFile in _diffResult.ChangedSourceFiles)
@@ -53,7 +53,7 @@ public class SinceMutantFilter : IMutantFilter
         }
     }
 
-    public bool Init(IStrykerOptions options) => isValid;
+    public bool Init(IStrykerOptions options) => _isValid;
 
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {

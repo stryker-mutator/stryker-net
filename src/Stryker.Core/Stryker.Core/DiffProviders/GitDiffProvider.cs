@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -17,7 +18,7 @@ public class GitDiffProvider : IDiffProvider
     private readonly IStrykerOptions _options;
     private readonly IGitInfoProvider _gitInfoProvider;
     private readonly List<string> _testProjects;
-    private Commit _commit;
+    private readonly Commit _commit;
 
     public GitDiffProvider(IStrykerOptions options, List<string> testProjectFolders, ITestSet tests,
         IGitInfoProvider gitInfoProvider = null)
@@ -57,12 +58,12 @@ public class GitDiffProvider : IDiffProvider
                     : testProject + Path.DirectorySeparatorChar)
             .ToArray();
 
-        var patchChangeses = repository.Diff.Compare<Patch>(_commit.Tree, DiffTargets.WorkingDirectory).ToList();
-        foreach (var patchChanges in patchChangeses)
+        var patchChanges = repository.Diff.Compare<Patch>(_commit.Tree, DiffTargets.WorkingDirectory).ToList();
+        foreach (var patchChange in patchChanges)
         {
-            var diffPath = FilePathUtils.NormalizePathSeparators(Path.Combine(_gitInfoProvider.RepositoryPath, patchChanges.Path));
+            var diffPath = FilePathUtils.NormalizePathSeparators(Path.Combine(_gitInfoProvider.RepositoryPath, patchChange.Path));
 
-            if (testPaths.Any(testPath => diffPath.StartsWith(testPath)))
+            if (testPaths.Any(testPath => diffPath.StartsWith(testPath, StringComparison.OrdinalIgnoreCase)))
             {
                 diffResult.ChangedTestFiles.Add(diffPath);
             }

@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
@@ -37,20 +36,6 @@ public class GitInfoProvider : IGitInfoProvider
             Repository = repository;
         }
         RepositoryPath = Repository.Info.WorkingDirectory;
-    }
-
-    private static string RemoveEndingGit(string fileName)
-    {
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            return fileName;
-        }
-
-        if (fileName[^1]=='\\' || fileName[^1]=='/')
-        {
-            fileName = fileName[..^1];
-        }
-        return Path.GetExtension(fileName) == ".git" ? fileName[..^4] : fileName;
     }
 
     public string GetCurrentBranchName()
@@ -93,6 +78,36 @@ public class GitInfoProvider : IGitInfoProvider
         }
         _logger.LogDebug("Looking for branch matching {gitDiffTarget}", _options.SinceTarget);
 
+        var foundBranchTip = SearchForBranch();
+        if (foundBranchTip != null)
+        {
+            return foundBranchTip;
+        }
+
+        _logger.LogDebug("Looking for tag matching {gitDiffTarget}", _options.SinceTarget);
+        var tag = Repository.Tags.FirstOrDefault(t => t.Target is Commit && (t.CanonicalName?.Contains(_options.SinceTarget) ?? false));
+        var tagCommit = tag?.Target as Commit;
+        if (tagCommit != null)
+        {
+            _logger.LogDebug("Found tag {Tag} for diff target {GitDiffTarget}", tag.CanonicalName, _options.SinceTarget);
+            return tagCommit;
+        }
+
+        // this may be an abbreviated commit hash, try to find the commit by hash
+        var candidates = Repository.Commits.Where(c => c.Sha.StartsWith(_options.SinceTarget)).ToList();
+        switch (candidates.Count)
+        {
+            case 1:
+                _logger.LogDebug("Found commit {Commit} for diff target {GitDiffTarget}", candidates[0].Sha, _options.SinceTarget);
+                return candidates[0];
+            case > 1:
+                throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
+        }
+        return null;
+    }
+
+    private Commit SearchForBranch()
+    {
         var repositoryBranches = Repository.Branches.ToList();
         if (repositoryBranches.FirstOrDefault(b => b.FriendlyName == _options.SinceTarget) is { } foundBranch)
         {
@@ -106,17 +121,17 @@ public class GitInfoProvider : IGitInfoProvider
             {
                 if (branch.UpstreamBranchCanonicalName?.Contains(_options.SinceTarget) ?? false)
                 {
-                    _logger.LogDebug("Matched with upstream canonical name {upstreamCanonicalName}", branch.UpstreamBranchCanonicalName);
+                    _logger.LogDebug("Matched with upstream canonical name {UpstreamCanonicalName}", branch.UpstreamBranchCanonicalName);
                     return branch.Tip;
                 }
                 if (branch.CanonicalName?.Contains(_options.SinceTarget) ?? false)
                 {
-                    _logger.LogDebug("Matched with canonical name {canonicalName}", branch.CanonicalName);
+                    _logger.LogDebug("Matched with canonical name {CanonicalName}", branch.CanonicalName);
                     return branch.Tip;
                 }
                 if (branch.FriendlyName?.Contains(_options.SinceTarget) ?? false)
                 {
-                    _logger.LogDebug("Matched with friendly name {friendlyName}", branch.FriendlyName);
+                    _logger.LogDebug("Matched with friendly name {FriendlyName}", branch.FriendlyName);
                     return branch.Tip;
                 }
             }
@@ -126,25 +141,6 @@ public class GitInfoProvider : IGitInfoProvider
             }
         }
 
-        _logger.LogDebug("Looking for tag matching {gitDiffTarget}", _options.SinceTarget);
-        var tag = Repository.Tags.FirstOrDefault(t => t.Target is Commit && (t.CanonicalName?.Contains(_options.SinceTarget) ?? false));
-        var tagCommit = tag?.Target as Commit;
-        if (tagCommit != null)
-        {
-            _logger.LogDebug("Found tag {tag} for diff target {gitDiffTarget}", tag.CanonicalName, _options.SinceTarget);
-            return tagCommit;
-        }
-
-        // this may be an abbreviated commit hash, try to find the commit by hash
-        var candidates = Repository.Commits.Where(c => c.Sha.StartsWith(_options.SinceTarget)).ToList();
-        switch (candidates.Count)
-        {
-            case 1:
-                _logger.LogDebug("Found commit {commit} for diff target {gitDiffTarget}", candidates[0].Sha, _options.SinceTarget);
-                return candidates[0];
-            case > 1:
-                throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
-        }
         return null;
     }
 }

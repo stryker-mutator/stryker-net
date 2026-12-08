@@ -44,7 +44,6 @@ public class GitDiffProviderTests : TestBase
     public void ScanDiffReturnsListOfFiles()
     {
         // Arrange
-        var basePath = FilePathUtils.NormalizePathSeparators("/c/Users/JohnDoe/Project/Tests");
         var options = new StrykerOptions()
         {
             ProjectPath = "C:\\",
