@@ -53,7 +53,7 @@ public class SinceMutantFilter : IMutantFilter
         }
     }
 
-    public bool Init(IStrykerOptions options) => _isValid;
+    public bool Init(IStrykerOptions options) => _isValid || options.WithBaseline;
 
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {

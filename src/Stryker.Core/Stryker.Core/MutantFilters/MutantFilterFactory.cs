@@ -14,26 +14,21 @@ public static class MutantFilterFactory
     private static IDiffProvider _diffProvider;
     private static IGitInfoProvider _gitInfoProvider;
     private static IBaselineProvider _baselineProvider;
-    private static MutationTestInput _input;
 
     public static IMutantFilter Create(IStrykerOptions options, MutationTestInput mutationTestInput,
         IDiffProvider diffProvider = null, IBaselineProvider baselineProvider = null,
         IGitInfoProvider gitInfoProvider = null)
     {
-        if (options == null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
+        ArgumentNullException.ThrowIfNull(options);
 
-        _input = mutationTestInput;
         _diffProvider = diffProvider;
         _baselineProvider = baselineProvider;
         _gitInfoProvider = gitInfoProvider;
 
-        return new BroadcastMutantFilter(DetermineEnabledMutantFilters(options));
+        return new BroadcastMutantFilter(DetermineEnabledMutantFilters(options, mutationTestInput));
     }
 
-    private static IEnumerable<IMutantFilter> DetermineEnabledMutantFilters(IStrykerOptions options)
+    private static IEnumerable<IMutantFilter> DetermineEnabledMutantFilters(IStrykerOptions options, MutationTestInput input)
     {
         var enabledFilters = new SortedSet<IMutantFilter>(new ByMutantFilterType()) {
                 new FilePatternMutantFilter(options),
@@ -50,7 +45,7 @@ public static class MutantFilterFactory
         }
         if (options.Since || options.WithBaseline)
         {
-            enabledFilters.Add(new SinceMutantFilter(_diffProvider ?? new GitDiffProvider(options, [.. _input.SourceProjectInfo.TestProjectsInfo.TestProjects.Select(p => p.ProjectDirectory)], _input.TestRunner.GetTests(_input.SourceProjectInfo))));
+            enabledFilters.Add(new SinceMutantFilter(_diffProvider ?? new GitDiffProvider(options, [.. input.SourceProjectInfo.TestProjectsInfo.TestProjects.Select(p => p.ProjectDirectory)], input.TestRunner.GetTests(input.SourceProjectInfo))));
         }
         if (options.ExcludedLinqExpressions.Any())
         {

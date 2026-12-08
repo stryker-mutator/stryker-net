@@ -32,12 +32,6 @@ public sealed class TestProject : IEquatable<ITestProject>, ITestProject
         AnalyzerResult = testProjectAnalyzerResult;
 
         var testFiles = new List<TestFile>();
-        if (testProjectAnalyzerResult.GetLanguage() != Language.Csharp)
-        {
-            TestFiles = testFiles;
-            return;
-        }
-
         var iPath = fileSystem.Path;
         var directoryName = iPath.GetDirectoryName(AnalyzerResult.ProjectFilePath);
         if (string.IsNullOrEmpty(directoryName))
@@ -45,7 +39,13 @@ public sealed class TestProject : IEquatable<ITestProject>, ITestProject
             directoryName = iPath.GetPathRoot(iPath.IsPathRooted(AnalyzerResult.ProjectFilePath) ? AnalyzerResult.ProjectFilePath
                 : fileSystem.Directory.GetCurrentDirectory());
         }
-        ProjectDirectory = iPath.GetFullPath(directoryName);
+        ProjectDirectory = iPath.GetFullPath(directoryName ??"");
+        if (testProjectAnalyzerResult.GetLanguage() != Language.Csharp)
+        {
+            TestFiles = testFiles;
+            return;
+        }
+
         foreach (var file in testProjectAnalyzerResult.SourceFiles)
         {
             var filePath = file;

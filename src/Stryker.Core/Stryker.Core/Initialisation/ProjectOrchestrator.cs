@@ -62,10 +62,22 @@ public sealed class ProjectOrchestrator(
         var inputs = await _initializationProcess.GetMutationTestInputsAsync(options, projectInfos, _runner);
 
         var mutationTestProcesses = new ConcurrentBag<IMutationTestProcess>();
-        Parallel.ForEach(inputs, mutationTestInput =>
+        try
         {
-            mutationTestProcesses.Add(_projectMutator.MutateProject(options, mutationTestInput, reporters));
-        });
+            Parallel.ForEach(inputs, mutationTestInput =>
+            {
+                mutationTestProcesses.Add(_projectMutator.MutateProject(options, mutationTestInput, reporters));
+            });
+        }
+        catch (AggregateException e)
+        {
+            //
+            if (e.InnerExceptions.FirstOrDefault( ex => ex is InputException) is {} inner)
+            {
+                throw inner;
+            }
+        }
+
         return mutationTestProcesses;
     }
 

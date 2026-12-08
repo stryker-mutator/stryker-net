@@ -22,7 +22,7 @@ public abstract class ProjectComponent : IProjectComponent
 
     public Display DisplayFolder { get; set; }
 
-    public virtual IEnumerable<IMutant> Mutants { get; set; }
+    public virtual IEnumerable<IMutant> Mutants { get; set; } = [];
 
     public abstract IEnumerable<IFileLeaf> GetAllFiles();
 

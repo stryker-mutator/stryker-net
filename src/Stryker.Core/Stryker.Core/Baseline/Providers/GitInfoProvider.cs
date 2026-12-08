@@ -29,7 +29,12 @@ public class GitInfoProvider : IGitInfoProvider
 
         if (repository == null)
         {
-            Repository = new Repository(LibGit2Sharp.Repository.Discover(_options.ProjectPath));
+            var discover = LibGit2Sharp.Repository.Discover(_options.ProjectPath);
+            if (string.IsNullOrEmpty(discover))
+            {
+                throw new InputException("Could not locate git repository. Unable to determine git diff to filter mutants. Did you run inside a git repo? If not please disable the 'since' feature.");
+            }
+            Repository = new Repository(discover);
         }
         else
         {
@@ -66,7 +71,7 @@ public class GitInfoProvider : IGitInfoProvider
     private Commit GetTargetCommit()
     {
         // It looks like a commit hash, try to find the commit by hash
-        if (_options.SinceTarget.Length == 40)
+        if (_options.SinceTarget.Length == 40 && _options.SinceTarget.All(Uri.IsHexDigit))
         {
             var commit = Repository.Lookup(new ObjectId(_options.SinceTarget)) as Commit;
 
@@ -111,7 +116,7 @@ public class GitInfoProvider : IGitInfoProvider
         var repositoryBranches = Repository.Branches.ToList();
         if (repositoryBranches.FirstOrDefault(b => b.FriendlyName == _options.SinceTarget) is { } foundBranch)
         {
-            _logger.LogDebug("Found branch {branch} for diff target {gitDiffTarget}", foundBranch.FriendlyName, _options.SinceTarget);
+            _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", foundBranch.FriendlyName, _options.SinceTarget);
             return foundBranch.Tip;
         }
 
