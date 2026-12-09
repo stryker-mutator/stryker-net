@@ -134,11 +134,6 @@ public class GitInfoProvider : IGitInfoProvider
                     _logger.LogDebug("Matched with canonical name {CanonicalName}", branch.CanonicalName);
                     return branch.Tip;
                 }
-                if (branch.FriendlyName?.Contains(_options.SinceTarget) ?? false)
-                {
-                    _logger.LogDebug("Matched with friendly name {FriendlyName}", branch.FriendlyName);
-                    return branch.Tip;
-                }
             }
             catch (ArgumentNullException)
             {

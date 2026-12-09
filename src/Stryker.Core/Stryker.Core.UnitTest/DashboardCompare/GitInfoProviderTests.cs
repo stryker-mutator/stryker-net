@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -330,6 +331,49 @@ public class GitInfoProviderTests : TestBase
         res.ShouldNotBeNull();
         res.ShouldBe(commitMock.Object);
 
+        repositoryMock.Verify();
+    }
+
+    [TestMethod]
+    public void ReturnsTag()
+    {
+        // Arrange
+        var options = new StrykerOptions()
+        {
+            Since = true,
+            SinceTarget = "theTag"
+        };
+        var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
+
+        var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
+        var commitMock = new Mock<Commit>();
+
+        branchCollectionMock
+            .Setup(x => x.GetEnumerator())
+            .Returns(((IEnumerable<Branch>)new List<Branch>()).GetEnumerator());
+
+        repositoryMock
+            .SetupGet(x => x.Branches)
+            .Returns(branchCollectionMock.Object);
+        var item = new Mock<Tag>(MockBehavior.Strict);
+        item.Setup(t => t.Target).Returns(commitMock.Object);
+        item.Setup(t => t.CanonicalName).Returns(options.SinceTarget);
+        repositoryMock.Setup(x => x.Tags.GetEnumerator()).Returns(((IEnumerable<Tag>)new List<Tag>
+        {
+            item.Object
+        }).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
+        var target = new GitInfoProvider(options, repositoryMock.Object);
+        // Act
+        var res = target.DetermineCommit();
+
+        // Assert
+        res.ShouldNotBeNull();
+        res.ShouldBe(commitMock.Object);
         repositoryMock.Verify();
     }
 
