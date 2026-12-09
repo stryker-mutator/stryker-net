@@ -80,7 +80,7 @@ stages:
       workingDirectory: 'src/Stryker.TestRunner.MicrosoftTestPlatform.UnitTest'
     - pwsh: '$(Agent.BuildDirectory)/tools/dotnet-coverage merge "$(Agent.BuildDirectory)\TestResults\coverage.coverage" "$(Agent.BuildDirectory)\TestResults\coverage.mtp.coverage" -f xml -o "$(Agent.BuildDirectory)\TestResults\coverage.xml"'
       displayName: 'Merge coverage results'
-    - task: SonarCloudAnalyze@4
+    - task: SonarCloudAnalyze@5
     - task: SonarCloudPublish@4
       inputs:
         pollingTimeoutSec: '300'
