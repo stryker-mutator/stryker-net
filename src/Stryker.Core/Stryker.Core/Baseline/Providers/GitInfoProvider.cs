@@ -64,7 +64,8 @@ public class GitInfoProvider : IGitInfoProvider
     private Commit GetTargetCommit()
     {
         // It looks like a commit hash, try to find the commit by hash
-        if (_options.SinceTarget.Length == 40 && _options.SinceTarget.All(Uri.IsHexDigit))
+        var idLooksLikeSha = _options.SinceTarget.All(Uri.IsHexDigit);
+        if (_options.SinceTarget.Length == 40 && idLooksLikeSha)
         {
             var commit = Repository.Lookup(new ObjectId(_options.SinceTarget)) as Commit;
 
@@ -91,6 +92,12 @@ public class GitInfoProvider : IGitInfoProvider
             return tagCommit;
         }
 
+        if (!idLooksLikeSha)
+        {
+            return null;
+        }
+
+        _logger.LogDebug("Looking for a SHA starting with {GitDiffTarget}", _options.SinceTarget);
         // this may be an abbreviated commit hash, try to find the commit by hash
         var candidates = Repository.Commits.Where(c => c.Sha.StartsWith(_options.SinceTarget)).ToList();
         switch (candidates.Count)
@@ -99,7 +106,7 @@ public class GitInfoProvider : IGitInfoProvider
                 _logger.LogDebug("Found commit {Commit} for diff target {GitDiffTarget}", candidates[0].Sha, _options.SinceTarget);
                 return candidates[0];
             case > 1:
-                throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
+                throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a longer identifier.");
         }
         return null;
     }

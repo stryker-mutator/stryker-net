@@ -73,7 +73,7 @@ public class GitInfoProviderTests : TestBase
     {
         // Arrange
         var options = new StrykerOptions{
-            ProjectPath = Path.GetPathRoot("."),
+            ProjectPath = Path.GetPathRoot(Path.GetFullPath(".")),
             Since = true
         };
 
