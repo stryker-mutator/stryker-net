@@ -81,7 +81,7 @@ stages:
     - pwsh: '$(Agent.BuildDirectory)/tools/dotnet-coverage merge "$(Agent.BuildDirectory)\TestResults\coverage.coverage" "$(Agent.BuildDirectory)\TestResults\coverage.mtp.coverage" -f xml -o "$(Agent.BuildDirectory)\TestResults\coverage.xml"'
       displayName: 'Merge coverage results'
     - task: SonarCloudAnalyze@5
-    - task: SonarCloudPublish@4
+    - task: SonarCloudPublish@5
       inputs:
         pollingTimeoutSec: '300'
 
