@@ -11,48 +11,36 @@ namespace Stryker.Core.MutantFilters;
 
 public static class MutantFilterFactory
 {
-    private static IDiffProvider _diffProvider;
-    private static IGitInfoProvider _gitInfoProvider;
-    private static IBaselineProvider _baselineProvider;
-
     public static IMutantFilter Create(IStrykerOptions options, MutationTestInput mutationTestInput,
         IDiffProvider diffProvider = null, IBaselineProvider baselineProvider = null,
         IGitInfoProvider gitInfoProvider = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        _diffProvider = diffProvider;
-        _baselineProvider = baselineProvider;
-        _gitInfoProvider = gitInfoProvider;
-
-        return new BroadcastMutantFilter(DetermineEnabledMutantFilters(options, mutationTestInput));
-    }
-
-    private static IEnumerable<IMutantFilter> DetermineEnabledMutantFilters(IStrykerOptions options, MutationTestInput input)
-    {
         var enabledFilters = new SortedSet<IMutantFilter>(new ByMutantFilterType()) {
-                new FilePatternMutantFilter(options),
-                new IgnoredMethodMutantFilter(),
-                new IgnoreMutationMutantFilter(),
-                new ExcludeFromCodeCoverageFilter(),
-                new IgnoreBlockMutantFilter(),
-            };
+            new FilePatternMutantFilter(options),
+            new IgnoredMethodMutantFilter(),
+            new IgnoreMutationMutantFilter(),
+            new ExcludeFromCodeCoverageFilter(),
+            new IgnoreBlockMutantFilter(),
+        };
 
         if (options.WithBaseline)
         {
             enabledFilters.Add(new BaselineMutantFilter(options,
-                _baselineProvider ?? BaselineProviderFactory.Create(options), _gitInfoProvider ?? new GitInfoProvider(options)));
+                baselineProvider ?? BaselineProviderFactory.Create(options), gitInfoProvider ?? new GitInfoProvider(options)));
         }
         if (options.Since || options.WithBaseline)
         {
-            enabledFilters.Add(new SinceMutantFilter(_diffProvider ?? new GitDiffProvider(options, [.. input.SourceProjectInfo.TestProjectsInfo.TestProjects.Select(p => p.ProjectDirectory)], input.TestRunner.GetTests(input.SourceProjectInfo))));
+            enabledFilters.Add(new SinceMutantFilter(diffProvider ?? new GitDiffProvider(options, [.. mutationTestInput.SourceProjectInfo.TestProjectsInfo.TestProjects.Select(p => p.ProjectDirectory)], mutationTestInput.TestRunner.GetTests(mutationTestInput.SourceProjectInfo))));
         }
         if (options.ExcludedLinqExpressions.Any())
         {
             enabledFilters.Add(new ExcludeLinqExpressionFilter());
         }
 
-        return enabledFilters;
+        var determineEnabledMutantFilters = (IEnumerable<IMutantFilter>)enabledFilters;
+        return new BroadcastMutantFilter(determineEnabledMutantFilters);
     }
 
     private sealed class ByMutantFilterType : IComparer<IMutantFilter>
