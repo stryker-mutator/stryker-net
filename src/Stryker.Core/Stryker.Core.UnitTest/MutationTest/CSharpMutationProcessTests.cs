@@ -7,7 +7,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Shouldly;
+using Stryker.Abstractions;
+using Stryker.Abstractions.Options;
+using Stryker.Abstractions.ProjectComponents;
 using Stryker.Configuration.Options;
+using Stryker.Core.MutantFilters;
 using Stryker.Core.Mutants;
 using Stryker.Core.MutationTest;
 using Stryker.Core.ProjectComponents;
@@ -19,17 +24,84 @@ using Mutation = Stryker.Abstractions.Mutation;
 namespace Stryker.Core.UnitTest.MutationTest;
 
 [TestClass]
-public class CSharpMutationTestProcessTests : TestBase
+public class CSharpMutationProcessTests : TestBase
 {
     private string CurrentDirectory { get; }
     private string FilesystemRoot { get; }
     private string SourceFile { get; }
 
-    public CSharpMutationTestProcessTests()
+    public CSharpMutationProcessTests()
     {
         CurrentDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         FilesystemRoot = Path.GetPathRoot(CurrentDirectory);
         SourceFile = File.ReadAllText(CurrentDirectory + "/TestResources/ExampleSourceFile.cs");
+    }
+
+    private class BlockingFilter : IMutantFilter
+    {
+        public bool Init(IStrykerOptions options) => false;
+
+        public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file,
+            IStrykerOptions options) => [];
+
+        public string DisplayName => "Test filter";
+        public MutantFilter Type => MutantFilter.Since;
+    }
+
+    [TestMethod]
+    public void MutateShouldStopEarlyWhenFilterRequestsIt()
+    {
+        var folder = new FolderComposite();
+        folder.Add(new CsharpFileLeaf
+        {
+            SourceCode = SourceFile,
+            SyntaxTree = CSharpSyntaxTree.ParseText(SourceFile)
+        });
+
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            { Path.Combine(FilesystemRoot, "SomeFile.cs"), new MockFileData("SomeFile")},
+        });
+
+        var input = new MutationTestInput
+        {
+            SourceProjectInfo = new SourceProjectInfo(
+                TestHelper.SetupProjectAnalyzerResult(
+                    projectFilePath: "/c/ProjectUnderTest/ProjectUnderTest.csproj",
+                    properties: new Dictionary<string, string>()
+                    {
+                        { "TargetDir", Path.Combine(FilesystemRoot, "ProjectUnderTest", "bin", "Debug", "netcoreapp2.0") },
+                        { "TargetFileName", "ProjectUnderTest.dll" },
+                        { "AssemblyName", "AssemblyName" },
+                        { "Language", "C#" }
+                    },
+                    references: [typeof(object).Assembly.Location]).Object,
+                new TestProjectsInfo(fileSystem)
+                {
+                    TestProjects = new List<TestProject> {
+                        new(fileSystem, TestHelper.SetupProjectAnalyzerResult(properties: new Dictionary<string, string>()
+                        {
+                            { "TargetDir", Path.Combine(FilesystemRoot, "TestProject", "bin", "Debug", "netcoreapp2.0") },
+                            { "TargetFileName", "TestName.dll" },
+                            { "Language", "C#" }
+                        }).Object)
+                    }
+                })
+            {
+                ProjectContents = folder,
+            }
+        };
+
+        // create mocks
+        var options = new StrykerOptions();
+
+        // setup mocks
+        var target = new CsharpMutationProcess(fileSystem, TestLoggerFactory.CreateLogger<CsharpMutationProcess>());
+        target.SetFilter(new BlockingFilter());
+        target.Mutate(input, options);
+        // Verify the created assembly is written to disk on the right location
+        var expectedPath = Path.Combine(FilesystemRoot, "TestProject", "bin", "Debug", "netcoreapp2.0", "ProjectUnderTest.dll");
+        fileSystem.Path.Exists(expectedPath).ShouldBeFalse();
     }
 
     [TestMethod]
@@ -47,7 +119,7 @@ public class CSharpMutationTestProcessTests : TestBase
             { Path.Combine(FilesystemRoot, "SomeFile.cs"), new MockFileData("SomeFile")},
         });
 
-        var input = new MutationTestInput()
+        var input = new MutationTestInput
         {
             SourceProjectInfo = new SourceProjectInfo(
                 TestHelper.SetupProjectAnalyzerResult(

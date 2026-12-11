@@ -22,13 +22,14 @@ public class CsharpMutationProcess : IMutationProcess
     private readonly ILogger _logger;
     private readonly IFileSystem _fileSystem;
 
-    public CsharpMutationProcess(
-        IFileSystem fileSystem,
+    public CsharpMutationProcess(IFileSystem fileSystem,
         ILogger<CsharpMutationProcess> logger)
     {
         _fileSystem = fileSystem ?? new FileSystem();
         _logger = logger;
     }
+
+    public void SetFilter(IMutantFilter filter) => _mutantFilter = filter;
 
     public void Mutate(MutationTestInput input, IStrykerOptions options)
     {
