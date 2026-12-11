@@ -29,12 +29,12 @@
       },
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
-        "requested": "[18.12.0, )",
-        "resolved": "18.12.0",
-        "contentHash": "MdVkskM2ZCKSlNts5DIbz9MZidX7SwcXKBoBqY4XT91b30hAwC8PkjWbdGKRak6BKAD1BQqaZnh/SD0AJGoDCQ==",
+        "requested": "[18.13.0, )",
+        "resolved": "18.13.0",
+        "contentHash": "YuUKyZeUpli+YIYAHEEp4G4LzAAL5YtiQtIk6ZugaGIq0T1VHC/kMlu/gCsP3+bIPR9nGy9tRCyLrcx3BhR/hQ==",
         "dependencies": {
-          "Microsoft.CodeCoverage": "18.12.0",
-          "Microsoft.TestPlatform.TestHost": "18.12.0"
+          "Microsoft.CodeCoverage": "18.13.0",
+          "Microsoft.TestPlatform.TestHost": "18.13.0"
         }
       },
       "Moq": {
@@ -240,8 +240,8 @@
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
-        "resolved": "18.12.0",
-        "contentHash": "OhOPSaCAQhBJgXF1OrX0uK3eTkwZ1XnM44iGLZplYgKrmgKzQUdv9xtGGaE568RuQ738TlrTJ3pm9aWL5FH7iw=="
+        "resolved": "18.13.0",
+        "contentHash": "O8AU4DCcO3P0PTkdW5lmXLwvYhF0Kv9EyDZTmNRxhlZuRUEcZxVlvOIlASW9zSMiQT6UPgsqdKFqo+pcKIMRfg=="
       },
       "Microsoft.DiaSymReader": {
         "type": "Transitive",
@@ -391,10 +391,10 @@
       },
       "Microsoft.TestPlatform.TestHost": {
         "type": "Transitive",
-        "resolved": "18.12.0",
-        "contentHash": "WTT912JUqmFa2BkCeXPkMCUpbYOqsbeRfRJdhaIQROx49iokgnGPAlKvXmHWKC9nJwWrHwSQfR+k+Qn7NCxfzw==",
+        "resolved": "18.13.0",
+        "contentHash": "XvZpGSw5K8plUz7/FtT9VBb3BKuIr7bvJDLch7ADaG1wuQD4B309zC1sFulSbfYyYXKG9MLqM9ZgL1ForYorAw==",
         "dependencies": {
-          "Microsoft.TestPlatform.ObjectModel": "18.12.0"
+          "Microsoft.TestPlatform.ObjectModel": "18.13.0"
         }
       },
       "MSBuild.StructuredLogger": {
@@ -562,10 +562,10 @@
           "Microsoft.CodeAnalysis.Common": "[5.12.0, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.16, )",
           "Microsoft.Extensions.Logging": "[10.0.16, )",
-          "Microsoft.TestPlatform": "[18.12.0, )",
-          "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
-          "Microsoft.TestPlatform.Portable": "[18.12.0, )",
-          "Microsoft.TestPlatform.TranslationLayer": "[18.12.0, )",
+          "Microsoft.TestPlatform": "[18.13.0, )",
+          "Microsoft.TestPlatform.ObjectModel": "[18.13.0, )",
+          "Microsoft.TestPlatform.Portable": "[18.13.0, )",
+          "Microsoft.TestPlatform.TranslationLayer": "[18.13.0, )",
           "Microsoft.Web.LibraryManager.Build": "[3.0.114, )",
           "Mono.Cecil": "[0.11.6, )",
           "NuGet.Frameworks": "[8.0.1, )",
@@ -593,7 +593,7 @@
           "DotNet.Glob": "[3.1.3, )",
           "Microsoft.CodeAnalysis.CSharp": "[5.12.0, )",
           "Microsoft.CodeAnalysis.Common": "[5.12.0, )",
-          "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
+          "Microsoft.TestPlatform.ObjectModel": "[18.13.0, )",
           "Serilog": "[4.4.2, )",
           "TestableIO.System.IO.Abstractions.Wrappers": "[23.1.1, )"
         }
@@ -612,8 +612,8 @@
       "stryker.datacollector": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
-          "Microsoft.TestPlatform.Portable": "[18.12.0, )"
+          "Microsoft.TestPlatform.ObjectModel": "[18.13.0, )",
+          "Microsoft.TestPlatform.Portable": "[18.13.0, )"
         }
       },
       "stryker.regexmutators": {
@@ -632,7 +632,7 @@
       "stryker.testrunner": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
+          "Microsoft.TestPlatform.ObjectModel": "[18.13.0, )",
           "Stryker.Abstractions": "[5.2.0, )"
         }
       },
@@ -649,10 +649,10 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
-          "Microsoft.TestPlatform": "[18.12.0, )",
-          "Microsoft.TestPlatform.ObjectModel": "[18.12.0, )",
-          "Microsoft.TestPlatform.Portable": "[18.12.0, )",
-          "Microsoft.TestPlatform.TranslationLayer": "[18.12.0, )",
+          "Microsoft.TestPlatform": "[18.13.0, )",
+          "Microsoft.TestPlatform.ObjectModel": "[18.13.0, )",
+          "Microsoft.TestPlatform.Portable": "[18.13.0, )",
+          "Microsoft.TestPlatform.TranslationLayer": "[18.13.0, )",
           "Stryker.Abstractions": "[5.2.0, )",
           "Stryker.DataCollector": "[5.2.0, )",
           "Stryker.TestRunner": "[5.2.0, )",
@@ -804,29 +804,29 @@
       },
       "Microsoft.TestPlatform": {
         "type": "CentralTransitive",
-        "requested": "[18.12.0, )",
-        "resolved": "18.12.0",
-        "contentHash": "yHR84vGOVYoueYP+/ejMhFoRUpy7V54R2b9WQbkEXYMAj/lK13VIphXr4YMrxZw5gpkTs/vPL6/ZLA4qtT5rBg=="
+        "requested": "[18.13.0, )",
+        "resolved": "18.13.0",
+        "contentHash": "w6KDOWZCQx0pzBPojbJfy+ZRhYjcEhVtVjHPWpqh8dOkm1GC5COn5GHloNo6+zEfGHEqZPCHdCtr4mUkdCD3Fw=="
       },
       "Microsoft.TestPlatform.ObjectModel": {
         "type": "CentralTransitive",
-        "requested": "[18.12.0, )",
-        "resolved": "18.12.0",
-        "contentHash": "ilT2o4v/c1joLgsfzS4dYQ71bWAy/RsA6fBY7f5OEUpUsUhwIzoliGeXdS3yctWuy4NZyuSVlO7dPX4ed7R06A=="
+        "requested": "[18.13.0, )",
+        "resolved": "18.13.0",
+        "contentHash": "frrT68FSqHP+wHDF6AoOflZwmfCstO2psxu6qhvY3K4F5ewvf02OrQ+Yy25kBQGy4SPQ/d24kVOZxy9i/9/NtQ=="
       },
       "Microsoft.TestPlatform.Portable": {
         "type": "CentralTransitive",
-        "requested": "[18.12.0, )",
-        "resolved": "18.12.0",
-        "contentHash": "UGh96i8Ei2KNWqLBqhxau5Zm2JbdthkQOagoVwh1ujPntYuhQbm/SmB0aEfmoMKsvrAHJVBmsFj0r2eOvXtgLw=="
+        "requested": "[18.13.0, )",
+        "resolved": "18.13.0",
+        "contentHash": "SJLcInF0dRdsIkdv4MktmuKvSA8mYIrGqv4PFYAv0p/cyzBsot4A8TcR+STyadx8ZjNzhnjlBavVF9pNWkOJgg=="
       },
       "Microsoft.TestPlatform.TranslationLayer": {
         "type": "CentralTransitive",
-        "requested": "[18.12.0, )",
-        "resolved": "18.12.0",
-        "contentHash": "fH4LDRyHojd1pDppQI/o3dTOc6nF1UhKvoPA01B6Fy/RpfxoGTMl5Z4JYhQTvlqJMapoJRx4KIpHHGk495iExg==",
+        "requested": "[18.13.0, )",
+        "resolved": "18.13.0",
+        "contentHash": "c5JnlPeZydpqp0zvIx/PGXlGIjdPf8LOkub+Cx3h7hopFxe6rVeCbPriM/LzImPCewLKoUHpgXCmSCZEIbZyXQ==",
         "dependencies": {
-          "Microsoft.TestPlatform.ObjectModel": "18.12.0"
+          "Microsoft.TestPlatform.ObjectModel": "18.13.0"
         }
       },
       "Microsoft.VisualStudio.SolutionPersistence": {
