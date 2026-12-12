@@ -5,7 +5,6 @@ using LibGit2Sharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Shouldly;
-using Stryker.Abstractions;
 using Stryker.Abstractions.Exceptions;
 using Stryker.Abstractions.Options;
 using Stryker.Configuration;
@@ -29,13 +28,13 @@ public class GitDiffProviderTests : TestBase
 
         var gitInfoProvider = new Mock<IGitInfoProvider>(MockBehavior.Strict);
 
-        Action act = () => new GitDiffProvider(options, null, gitInfoProvider.Object);
+        gitInfoProvider.Setup(x => x.DetermineCommit()).Returns(new Mock<Commit>().Object);
+        Action act = () => new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoProvider.Object);
 
         act.ShouldNotThrow();
-
+        gitInfoProvider.Verify(x => x.DetermineCommit());
         gitInfoProvider.VerifyNoOtherCalls();
     }
-
 
     /**
      * Libgit2sharp has most of its constructors sealed.
@@ -45,7 +44,6 @@ public class GitDiffProviderTests : TestBase
     public void ScanDiffReturnsListOfFiles()
     {
         // Arrange
-        var basePath = FilePathUtils.NormalizePathSeparators("/c/Users/JohnDoe/Project/Tests");
         var options = new StrykerOptions()
         {
             ProjectPath = "C:\\",
@@ -96,7 +94,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -160,7 +158,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -208,7 +206,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.Setup(x => x.DetermineCommit()).Returns((Commit)null);
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         Should.Throw<InputException>(() => target.ScanDiff());
     }
@@ -279,7 +277,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -355,7 +353,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns(FilePathUtils.NormalizePathSeparators("/c/Path/To/Repo"));
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -431,7 +429,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns(FilePathUtils.NormalizePathSeparators("/c/Path/To/Repo"));
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -502,7 +500,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -592,7 +590,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, options.TestProjects.ToList(), null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();
@@ -679,7 +677,7 @@ public class GitDiffProviderTests : TestBase
 
         gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
         gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
-        var target = new GitDiffProvider(options, null, gitInfoMock.Object);
+        var target = new GitDiffProvider(options, null, null, gitInfoProvider: gitInfoMock.Object);
 
         // Act
         var res = target.ScanDiff();

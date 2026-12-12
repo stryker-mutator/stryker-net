@@ -21,7 +21,9 @@ public sealed class IgnoredMethodMutantFilter : IMutantFilter
 
     private readonly SyntaxTriviaRemover _triviaRemover = new();
 
-        public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) =>
+    public bool Init(IStrykerOptions options) => true;
+
+    public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) =>
             options.IgnoredMethods.Any() ?
                     mutants.Where(m => !IsPartOfIgnoredMethodCall(m.Mutation.OriginalNode, options)) :
                     mutants;

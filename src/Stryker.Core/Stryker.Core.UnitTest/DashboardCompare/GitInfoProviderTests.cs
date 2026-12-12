@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -18,20 +20,6 @@ namespace Stryker.Core.UnitTest.DashboardCompare;
 public class GitInfoProviderTests : TestBase
 {
     [TestMethod]
-    public void WhenProvidedReturnsRepositoryPath()
-    {
-        var repository = new Mock<IRepository>(MockBehavior.Strict);
-
-        var options = new StrykerOptions()
-        {
-            Since = true,
-        };
-        var target = new GitInfoProvider(options, repository.Object, "path", Mock.Of<ILogger<GitInfoProvider>>());
-
-        target.RepositoryPath.ShouldBe("path");
-    }
-
-    [TestMethod]
     public void DoesNotCheckForRepositoryPathWhenDisabled()
     {
         var repository = new Mock<IRepository>(MockBehavior.Strict);
@@ -40,7 +28,7 @@ public class GitInfoProviderTests : TestBase
         {
             Since = false,
         };
-        var target = new GitInfoProvider(options, repository.Object, null);
+        var target = new GitInfoProvider(options, repository.Object);
 
         target.Repository.ShouldBe(null);
     }
@@ -82,6 +70,21 @@ public class GitInfoProviderTests : TestBase
     }
 
     [TestMethod]
+    public void TryToDiscoverRepository()
+    {
+        // Arrange
+        var options = new StrykerOptions{
+            ProjectPath = Path.GetPathRoot(Path.GetFullPath(".")),
+            Since = true
+        };
+
+        // Act
+        Action result = () => new GitInfoProvider(options);
+        // Assert
+        result.ShouldThrow<InputException>();
+    }
+
+    [TestMethod]
     public void ReturnsCurrentBranch()
     {
         // Arrange
@@ -116,6 +119,10 @@ public class GitInfoProviderTests : TestBase
         repositoryMock
             .SetupGet(x => x.Branches)
             .Returns(branchCollectionMock.Object);
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
 
         var target = new GitInfoProvider(options, repositoryMock.Object);
 
@@ -173,6 +180,11 @@ public class GitInfoProviderTests : TestBase
             .SetupGet(x => x.Branches)
             .Returns(branchCollectionMock.Object);
 
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
         var target = new GitInfoProvider(options, repositoryMock.Object);
 
         // Act
@@ -182,18 +194,6 @@ public class GitInfoProviderTests : TestBase
         res.ShouldBe("master");
 
         repositoryMock.Verify();
-    }
-
-    [TestMethod]
-    public void CreateRepository_Throws_InputException_When_RepositoryPath_Empty()
-    {
-        static void act() => new GitInfoProvider(new StrykerOptions()
-        {
-            Since = true,
-        }, repositoryPath: string.Empty);
-
-        Should.Throw<InputException>(act)
-            .Message.ShouldBe("Could not locate git repository. Unable to determine git diff to filter mutants. Did you run inside a git repo? If not please disable the 'since' feature.");
     }
 
     [TestMethod]
@@ -222,9 +222,13 @@ public class GitInfoProviderTests : TestBase
                 ((IEnumerable<Tag>)new List<Tag>()).GetEnumerator());
 
         repository.SetupGet(x => x.Tags).Returns(tagCollectionMock.Object);
+        repository.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repository.SetupGet(x => x.Commits).Returns(commitLog.Object);
+        repository.Setup(x => x.Lookup(It.IsAny<ObjectId>())).Returns((Commit)null);
 
         var target = new GitInfoProvider(options, repository.Object);
-
 
         void act() => target.DetermineCommit();
 
@@ -258,6 +262,11 @@ public class GitInfoProviderTests : TestBase
         repositoryMock.SetupGet(x => x.Branches).Returns(branchCollectionMock.Object);
         repositoryMock.SetupGet(x => x.Tags).Returns(tagCollectionMock.Object);
         repositoryMock.Setup(x => x.Lookup(It.IsAny<ObjectId>())).Returns(commitMock.Object);
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator())
+            .Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
 
         var target = new GitInfoProvider(options, repositoryMock.Object);
 
@@ -308,6 +317,10 @@ public class GitInfoProviderTests : TestBase
         repositoryMock
             .SetupGet(x => x.Branches)
             .Returns(branchCollectionMock.Object);
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
 
         var target = new GitInfoProvider(options, repositoryMock.Object);
 
@@ -318,6 +331,49 @@ public class GitInfoProviderTests : TestBase
         res.ShouldNotBeNull();
         res.ShouldBe(commitMock.Object);
 
+        repositoryMock.Verify();
+    }
+
+    [TestMethod]
+    public void ReturnsTag()
+    {
+        // Arrange
+        var options = new StrykerOptions()
+        {
+            Since = true,
+            SinceTarget = "theTag"
+        };
+        var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
+
+        var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
+        var commitMock = new Mock<Commit>();
+
+        branchCollectionMock
+            .Setup(x => x.GetEnumerator())
+            .Returns(((IEnumerable<Branch>)new List<Branch>()).GetEnumerator());
+
+        repositoryMock
+            .SetupGet(x => x.Branches)
+            .Returns(branchCollectionMock.Object);
+        var item = new Mock<Tag>(MockBehavior.Strict);
+        item.Setup(t => t.Target).Returns(commitMock.Object);
+        item.Setup(t => t.CanonicalName).Returns(options.SinceTarget);
+        repositoryMock.Setup(x => x.Tags.GetEnumerator()).Returns(((IEnumerable<Tag>)new List<Tag>
+        {
+            item.Object
+        }).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
+        var target = new GitInfoProvider(options, repositoryMock.Object);
+        // Act
+        var res = target.DetermineCommit();
+
+        // Assert
+        res.ShouldNotBeNull();
+        res.ShouldBe(commitMock.Object);
         repositoryMock.Verify();
     }
 
@@ -356,6 +412,11 @@ public class GitInfoProviderTests : TestBase
              tagMock.Object
             }).GetEnumerator());
 
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
         repositoryMock
             .SetupGet(x => x.Tags)
             .Returns(tagCollectionMock.Object);
@@ -383,6 +444,10 @@ public class GitInfoProviderTests : TestBase
         var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
         var branchMock = new Mock<Branch>();
         var commitMock = new Mock<Commit>();
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
 
         branchMock
             .SetupGet(x => x.FriendlyName)
@@ -431,6 +496,10 @@ public class GitInfoProviderTests : TestBase
             SinceTarget = "refs/heads/master"
         };
         var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
 
         var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
         var branchMock = new Mock<Branch>();

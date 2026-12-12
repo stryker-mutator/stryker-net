@@ -22,6 +22,8 @@ public class FilePatternMutantFilter : IMutantFilter
         _excludePattern = options.Mutate.Where(x => x.IsExclude).ToList();
     }
 
+    public bool Init(IStrykerOptions options) => true;
+
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {
         return mutants.Where(IsMutantIncluded);
