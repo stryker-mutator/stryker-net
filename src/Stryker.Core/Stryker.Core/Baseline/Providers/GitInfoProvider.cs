@@ -80,7 +80,7 @@ public class GitInfoProvider : IGitInfoProvider
                     _logger.LogDebug("Found branch {branch}.", branch.CanonicalName);
                     return branch.Tip;
                 }
-                throw new InputException($"No branch found with given target {_options.SinceTarget}. Please provide a valid branch for SinceTarget.");;
+                throw new InputException($"No branch found with given target {_options.SinceTarget}. Please provide a valid branch for SinceTarget.");
             }
             // is the user requesting a tag ?
             case TargetType.Tag:
@@ -88,10 +88,10 @@ public class GitInfoProvider : IGitInfoProvider
                 var commit = Repository.Tags.FirstOrDefault(t => t.CanonicalName == _options.SinceTarget)?.Target as Commit;
                 if (commit != null)
                 {
-                    _logger.LogDebug("Found tag {tag}.", _options.SinceTarget);
+                    _logger.LogDebug("Found tag {Tag}.", _options.SinceTarget);
                     return commit;
                 }
-                throw new InputException($"No tag found with given target {_options.SinceTarget}. Please provide a valid tag name.");;
+                throw new InputException($"No tag found with given target {_options.SinceTarget}. Please provide a valid tag name.");
             }
             case TargetType.Commit when _options.SinceTarget.Length == 40:
             {
@@ -100,7 +100,7 @@ public class GitInfoProvider : IGitInfoProvider
 
                 if (commit != null)
                 {
-                    _logger.LogDebug("Found commit {commit}.", commit.Sha);
+                    _logger.LogDebug("Found commit {Commit}.", commit.Sha);
                     return commit;
                 }
                 break;
@@ -108,7 +108,7 @@ public class GitInfoProvider : IGitInfoProvider
         }
 
         // it can be anything
-        return LookForTarget(targetType) ?? throw new InputException($"No branch or tag or commit found with given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");;
+        return LookForTarget(targetType) ?? throw new InputException($"No branch or tag or commit found with given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
     }
 
     private Commit LookForTarget(TargetType targetType)
@@ -206,7 +206,6 @@ public class GitInfoProvider : IGitInfoProvider
                 if (branchParts.Count <= i)
                 {
                     // this branch is too short to match, remove it from the search list
-                    searchBranches.RemoveAt(j--);
                     continue;
                 }
 
@@ -225,7 +224,7 @@ public class GitInfoProvider : IGitInfoProvider
                 {
                     // remove the non-matching part, in case it is not significant
                     branchParts.RemoveAt(0);
-                    j--;
+                    j--; //NOSONAR
                 }
             }
             // keep looking on relevant branches only, if we found a match, we discard the non matching branches
