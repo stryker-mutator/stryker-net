@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
@@ -42,7 +43,7 @@ public class GitInfoProvider : IGitInfoProvider
         if (Repository?.Branches?.FirstOrDefault(b => b.IsCurrentRepositoryHead) is { } identifiedBranch)
         {
             _logger.LogDebug("{BranchName} identified as current branch", identifiedBranch.FriendlyName);
-            branchName = identifiedBranch.FriendlyName;
+            branchName = identifiedBranch.CanonicalName;
         }
 
         if (string.IsNullOrWhiteSpace(branchName))
@@ -51,32 +52,67 @@ public class GitInfoProvider : IGitInfoProvider
             branchName = _options.ProjectVersion;
         }
 
-        if (string.IsNullOrWhiteSpace(branchName))
-        {
-            throw new InputException("Unfortunately we could not determine the branch name automatically. Please set the dashboard project version option to your current branch.");
-        }
-        return branchName;
+        return string.IsNullOrWhiteSpace(branchName) ? throw new InputException("Unfortunately we could not determine the branch name automatically. Please set the dashboard project version option to your current branch.") : branchName;
+    }
+
+    private enum TargetType
+    {
+        LocalBranch,
+        RemoteBranch,
+        Tag,
+        Commit,
+        Undetermined
     }
 
     public Commit DetermineCommit()
-        => GetTargetCommit() ?? throw new InputException($"No branch or tag or commit found with given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");
-
-    private Commit GetTargetCommit()
     {
         // It looks like a commit hash, try to find the commit by hash
-        var idLooksLikeSha = _options.SinceTarget.All(Uri.IsHexDigit);
-        if (_options.SinceTarget.Length == 40 && idLooksLikeSha)
+        var targetType = IdentifyTargetType();
+        switch (targetType)
         {
-            var commit = Repository.Lookup(new ObjectId(_options.SinceTarget)) as Commit;
-
-            if (commit != null)
+            // is the user requesting a branch ?
+            case TargetType.LocalBranch:
+            case TargetType.RemoteBranch:
             {
-                _logger.LogDebug("Found commit {commit} for diff target {gitDiffTarget}", commit.Sha, _options.SinceTarget);
-                return commit;
+                var branch = Repository.Branches.FirstOrDefault(b => b.CanonicalName == _options.SinceTarget);
+                if (branch != null)
+                {
+                    _logger.LogDebug("Found branch {branch}.", branch.CanonicalName);
+                    return branch.Tip;
+                }
+                throw new InputException($"No branch found with given target {_options.SinceTarget}. Please provide a valid branch for SinceTarget.");;
+            }
+            // is the user requesting a tag ?
+            case TargetType.Tag:
+            {
+                var commit = Repository.Tags.FirstOrDefault(t => t.CanonicalName == _options.SinceTarget)?.Target as Commit;
+                if (commit != null)
+                {
+                    _logger.LogDebug("Found tag {tag}.", _options.SinceTarget);
+                    return commit;
+                }
+                throw new InputException($"No tag found with given target {_options.SinceTarget}. Please provide a valid tag name.");;
+            }
+            case TargetType.Commit when _options.SinceTarget.Length == 40:
+            {
+                // could be a commit hash, try to find the commit by hash
+                var commit = Repository.Lookup(new ObjectId(_options.SinceTarget)) as Commit;
+
+                if (commit != null)
+                {
+                    _logger.LogDebug("Found commit {commit}.", commit.Sha);
+                    return commit;
+                }
+                break;
             }
         }
-        _logger.LogDebug("Looking for branch matching {gitDiffTarget}", _options.SinceTarget);
 
+        // it can be anything
+        return LookForTarget(targetType) ?? throw new InputException($"No branch or tag or commit found with given target {_options.SinceTarget}. Please provide a different GitDiffTarget.");;
+    }
+
+    private Commit LookForTarget(TargetType targetType)
+    {
         var foundBranchTip = SearchForBranch();
         if (foundBranchTip != null)
         {
@@ -92,7 +128,7 @@ public class GitInfoProvider : IGitInfoProvider
             return tagCommit;
         }
 
-        if (!idLooksLikeSha)
+        if (targetType is not TargetType.Commit)
         {
             return null;
         }
@@ -108,39 +144,123 @@ public class GitInfoProvider : IGitInfoProvider
             case > 1:
                 throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a longer identifier.");
         }
+
         return null;
     }
 
+    private TargetType IdentifyTargetType()
+    {
+        var targetType = TargetType.Undetermined;
+        // has the user provided a canonical name for a branch or tag? If so, we can try to find the branch or tag by name
+        if (_options.SinceTarget.StartsWith("refs/"))
+        {
+            if (_options.SinceTarget.StartsWith("refs/heads/"))
+            {
+                targetType = TargetType.LocalBranch;
+            }
+            else if (_options.SinceTarget.StartsWith("refs/remotes/"))
+            {
+                targetType = TargetType.RemoteBranch;
+            }
+            else if (_options.SinceTarget.StartsWith("refs/tags/"))
+            {
+                targetType = TargetType.Tag;
+            }
+        }
+        else if (_options.SinceTarget.All(Uri.IsHexDigit) && _options.SinceTarget.Length is 7 or 40)
+        {
+            targetType = TargetType.Commit;
+        }
+
+        return targetType;
+    }
+
+
+    /// <summary>
+    /// Searches for a branch matching the given target. First it will try to find a branch with the same name, then it will try to find a branch with an upstream or canonical name containing the given target.
+    /// </summary>
+    /// <returns>The commit of the found branch, or null if no matching branch is found.</returns>
+    /// <remarks>branches patterns
+    /// refs/heads/... : local branches
+    /// refs/remotes/repo/... : remote branches where repo is the ustream reference</remarks>
     private Commit SearchForBranch()
     {
         var repositoryBranches = Repository.Branches.ToList();
-        if (repositoryBranches.FirstOrDefault(b => b.FriendlyName == _options.SinceTarget) is { } foundBranch)
+        // we parse the name
+        var branchName = _options.SinceTarget.Split('/').ToList();
+        // discard any refs/ prefix, it has not value
+        if (branchName[0] == "refs")
         {
-            _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", foundBranch.FriendlyName, _options.SinceTarget);
-            return foundBranch.Tip;
+            branchName.RemoveAt(0);
         }
 
-        foreach (var branch in repositoryBranches)
+        var searchBranches = GetBranches(branchName, repositoryBranches);
+        // we find the branch with the longest matching prefix with the given target
+        for (var i = 0; i < branchName.Count; i++)
         {
-            try
+            var matches = new List<(Branch, List<string>)>();
+            var foundMatch = false;
+            for (var j = 0; j < searchBranches.Count; j++)
             {
-                if (branch.UpstreamBranchCanonicalName?.Contains(_options.SinceTarget) ?? false)
+                var (branch, branchParts) = searchBranches[j];
+                if (branchParts.Count <= i)
                 {
-                    _logger.LogDebug("Matched with upstream canonical name {UpstreamCanonicalName}", branch.UpstreamBranchCanonicalName);
-                    return branch.Tip;
+                    // this branch is too short to match, remove it from the search list
+                    searchBranches.RemoveAt(j--);
+                    continue;
                 }
-                if (branch.CanonicalName?.Contains(_options.SinceTarget) ?? false)
+
+                if (branchParts[i] == branchName[i])
                 {
-                    _logger.LogDebug("Matched with canonical name {CanonicalName}", branch.CanonicalName);
-                    return branch.Tip;
+                    // we found an exact match, we discard all partial matches so far
+                    foundMatch = true;
+                    matches = new List<(Branch, List<string>)> { (branch, branchParts) };
+                }
+                else if (!foundMatch && branchParts[i].Contains(branchName[i]))
+                {
+                    // this is a partial match and we have not found an exact match yet, we keep it for now
+                    matches.Add((branch, branchParts));
+                }
+                else
+                {
+                    // remove the non-matching part, in case it is not significant
+                    branchParts.RemoveAt(0);
+                    j--;
                 }
             }
-            catch (ArgumentNullException)
-            {
-                // Internal error thrown by libgit2sharp which happens when there is no upstream on a branch.
-            }
+            // keep looking on relevant branches only, if we found a match, we discard the non matching branches
+            searchBranches = matches;
         }
 
+        if (searchBranches.Count == 1)
+        {
+            _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", searchBranches[0].Item1.CanonicalName, _options.SinceTarget);
+            return searchBranches[0].Item1.Tip;
+        }
         return null;
+    }
+
+    private static List<(Branch b, List<string>)> GetBranches(List<string> branchName, List<Branch> repositoryBranches)
+    {
+        var remote = branchName[0] == "remotes";
+        var local = !remote && branchName[0] == "heads";
+        if (local || remote)
+        {
+            // discard the remotes or heads prefix, it has no value
+            branchName.RemoveAt(0);
+        }
+        var localBranches = new List<Branch>();
+        if (!remote)
+        {
+            // we look for a local branch with the same name
+            localBranches.AddRange(repositoryBranches.Where(b => !b.IsRemote));
+        }
+        if (!local)
+        {
+            // we look for a remote branch with the same name
+            localBranches.AddRange(repositoryBranches.Where(b => b.IsRemote));
+        }
+        var searchBranches = localBranches.Where(b => b.CanonicalName!= null).Select(b => (b, b.CanonicalName.Split('/')[2..].ToList())).ToList();
+        return searchBranches;
     }
 }

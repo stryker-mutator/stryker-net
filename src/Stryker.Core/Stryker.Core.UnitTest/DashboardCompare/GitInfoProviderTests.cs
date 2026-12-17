@@ -1,17 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using LibGit2Sharp;
-using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Shouldly;
 using Stryker.Abstractions.Exceptions;
-using Stryker.Abstractions;
 using Stryker.Configuration.Options;
 using Stryker.Core.Baseline.Providers;
-using Stryker.Core.UnitTest;
 
 namespace Stryker.Core.UnitTest.DashboardCompare;
 
@@ -106,8 +102,8 @@ public class GitInfoProviderTests : TestBase
             .Returns(true);
 
         branchMock
-            .SetupGet(x => x.FriendlyName)
-            .Returns("master");
+            .SetupGet(x => x.CanonicalName)
+            .Returns("refs/heads/master");
 
         branchCollectionMock
             .Setup(x => x.GetEnumerator())
@@ -130,7 +126,7 @@ public class GitInfoProviderTests : TestBase
         var res = target.GetCurrentBranchName();
 
         // Assert
-        res.ShouldBe("master");
+        res.ShouldBe("refs/heads/master");
 
         repositoryMock.Verify();
     }
@@ -144,37 +140,7 @@ public class GitInfoProviderTests : TestBase
             Since = true,
         };
         var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
-
-        var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
-        var branchMock = new Mock<Branch>();
-        var branchMock2 = new Mock<Branch>();
-
-        branchCollectionMock
-            .Setup(x => x.Add(It.IsAny<string>(), It.IsAny<string>()))
-            .Returns(new Mock<Branch>(MockBehavior.Loose).Object);
-
-        branchMock
-            .SetupGet(x => x.IsCurrentRepositoryHead)
-            .Returns(true);
-
-        branchMock2
-         .SetupGet(x => x.IsCurrentRepositoryHead)
-         .Returns(false);
-
-        branchMock
-            .SetupGet(x => x.FriendlyName)
-            .Returns("master");
-
-        branchMock2
-         .SetupGet(x => x.FriendlyName)
-         .Returns("dev");
-
-        branchCollectionMock
-            .Setup(x => x.GetEnumerator())
-            .Returns(((IEnumerable<Branch>)new List<Branch>
-            {
-             branchMock.Object
-            }).GetEnumerator());
+        var branchCollectionMock = BuildBranchCollectionMock("refs/heads/master", "refs/heads/dev");
 
         repositoryMock
             .SetupGet(x => x.Branches)
@@ -191,15 +157,81 @@ public class GitInfoProviderTests : TestBase
         var res = target.GetCurrentBranchName();
 
         // Assert
-        res.ShouldBe("master");
+        res.ShouldBe("refs/heads/master");
 
         repositoryMock.Verify();
+    }
+
+    private static Mock<BranchCollection> BuildBranchCollectionMock(params string[] branchNames)
+    {
+        var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
+        var branches = new List<Branch>();
+        var commits = new List<Commit>();
+        for (var i = 0; i < branchNames.Length; i++)
+        {
+            var branchMock = new Mock<Branch>();
+            branchMock
+                .SetupGet(x => x.IsCurrentRepositoryHead)
+                .Returns(i == 0);
+            branchMock
+                .SetupGet(x => x.CanonicalName)
+                .Returns(branchNames[i]);
+            var commitMock = new Mock<Commit>();
+            commitMock.SetupGet(c => c.Message).Returns(branchNames[i]);
+            branchMock
+                .SetupGet(x => x.Tip)
+                .Returns(commitMock.Object);
+            commits.Add(commitMock.Object);
+            branches.Add(branchMock.Object);
+        }
+
+        branchCollectionMock
+            .Setup(x => x.Add(It.IsAny<string>(), It.IsAny<string>()))
+            .Returns(new Mock<Branch>(MockBehavior.Loose).Object);
+
+        branchCollectionMock
+            .Setup(x => x.GetEnumerator())
+            .Returns(branches.GetEnumerator());
+        return branchCollectionMock;
+    }
+
+    [TestMethod]
+    [DataRow("feature")]
+    [DataRow("refs/heads/feature")]
+    public void ReturnsBestMatchingBranch(string criteria)
+    {
+        // Arrange
+        var options = new StrykerOptions()
+        {
+            Since = true,
+            SinceTarget = criteria
+        };
+        var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
+        var branchCollectionMock = BuildBranchCollectionMock("refs/heads/master", "refs/heads/feature_2", "refs/heads/feature");
+
+        repositoryMock
+            .SetupGet(x => x.Branches)
+            .Returns(branchCollectionMock.Object);
+
+        repositoryMock.Setup(x => x.Tags.GetEnumerator()).Returns(((IEnumerable<Tag>)new List<Tag>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator()).Returns(((IEnumerable<Commit>)new List<Commit>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
+        var target = new GitInfoProvider(options, repositoryMock.Object);
+
+        // Act
+        var res = target.DetermineCommit();
+
+        // Assert
+        res.Message.ShouldBe("refs/heads/feature");
     }
 
     [TestMethod]
     public void DetermineCommitThrowsStrykerInputException()
     {
-        var options = new StrykerOptions()
+        var options = new StrykerOptions
         {
             Since = true,
             SinceTarget = "main"
@@ -294,12 +326,8 @@ public class GitInfoProviderTests : TestBase
         var commitMock = new Mock<Commit>();
 
         branchMock
-            .SetupGet(x => x.FriendlyName)
-            .Returns("master");
-
-        branchMock
             .SetupGet(x => x.CanonicalName)
-            .Returns("origin/master");
+            .Returns("refs/remotes/origin/master");
 
         branchMock
             .SetupGet(x => x.UpstreamBranchCanonicalName)
@@ -387,7 +415,6 @@ public class GitInfoProviderTests : TestBase
             SinceTarget = "origin/master"
         };
         var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
-
         var branchCollectionMock = new Mock<BranchCollection>(MockBehavior.Strict);
         var branchMock = new Mock<Branch>();
 
@@ -431,7 +458,7 @@ public class GitInfoProviderTests : TestBase
     }
 
     [TestMethod]
-    public void ReturnsTip_When_Friendly_Name_Is_GitSource()
+    public void ReturnsTip_When_Name_Is_GitSource()
     {
         // Arrange
         var options = new StrykerOptions()
@@ -450,16 +477,8 @@ public class GitInfoProviderTests : TestBase
         repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
 
         branchMock
-            .SetupGet(x => x.FriendlyName)
-            .Returns("master");
-
-        branchMock
             .SetupGet(x => x.CanonicalName)
-            .Returns("origin/master");
-
-        branchMock
-            .SetupGet(x => x.UpstreamBranchCanonicalName)
-            .Returns("refs/heads/master");
+            .Returns("refs/remotes/origin/master");
 
         branchMock.SetupGet(x => x.Tip).Returns(commitMock.Object);
 
@@ -506,15 +525,7 @@ public class GitInfoProviderTests : TestBase
         var commitMock = new Mock<Commit>();
 
         branchMock
-            .SetupGet(x => x.FriendlyName)
-            .Returns("master");
-
-        branchMock
             .SetupGet(x => x.CanonicalName)
-            .Returns("origin/master");
-
-        branchMock
-            .SetupGet(x => x.UpstreamBranchCanonicalName)
             .Returns("refs/heads/master");
 
         branchMock.SetupGet(x => x.Tip).Returns(commitMock.Object);
