@@ -14,16 +14,14 @@ namespace Validation;
 public class Stryker3832FastTests
 {
     /// <summary>
-    /// Calibrated on the Release CLI with the default mutation level: 73 killed and 259 survived of 332 tested
-    /// mutants, identical at concurrency 1 and 8. The lower bound sits above the 53 kills seen when mutants in
-    /// static code were not given a fresh host. A mutant that breaks the static initializer in
-    /// <c>DateFormatting</c> poisons a reused test host; without the host recycling every later mutant is
-    /// reported as killed (about 320 at concurrency 1), so the upper bound catches false kills that parity
-    /// between concurrency levels alone could miss.
+    /// CI on Linux, Windows, and macOS measured 79 kills in <c>all</c> and <c>off</c> and 82 in the
+    /// per-test modes at concurrency 1. Keep headroom for mutator changes while catching regressions:
+    /// 53 kills without fresh hosts for static mutants, 161 without warm-up in <c>all</c>, and about
+    /// 320 without recycling after the <c>DateFormatting</c> initializer fails.
     /// </summary>
     private const int MinimumExpectedKilled = 58;
 
-    private const int MaximumExpectedKilled = 75;
+    private const int MaximumExpectedKilled = 90;
 
     private const int ParallelConcurrency = 8;
 
@@ -53,9 +51,8 @@ public class Stryker3832FastTests
         AssertConcurrencyParityAsync("stryker-config.isolated.json");
 
     /// <summary>
-    /// <c>all</c> mode is a covered mode, so the warm-up applies and the kill count must match the other covered
-    /// modes (a looser bound here would let a regression that drops the warm-up pass: it drove the count to 161
-    /// while parity still held).
+    /// <c>all</c> mode warms up reused hosts. Without warm-up, the kill count rose to 161 even though
+    /// concurrency parity still held.
     /// </summary>
     [Fact]
     [Trait("Category", "Stryker3832Fast")]
@@ -65,8 +62,8 @@ public class Stryker3832FastTests
         AssertConcurrencyParityAsync("stryker-config.all.json");
 
     /// <summary>
-    /// <c>off</c> mode has no warm-up and no coverage data, so a poisoned host would make the kill count depend on the
-    /// concurrency. Parity is the only assertion (see configuration docs).
+    /// <c>off</c> mode has no warm-up or coverage data. This fixture still checks parity and the calibrated
+    /// bounds to catch poisoned hosts; parity is not guaranteed for arbitrary projects in this mode.
     /// </summary>
     [Fact]
     [Trait("Category", "Stryker3832Fast")]
@@ -77,10 +74,9 @@ public class Stryker3832FastTests
 
     /// <summary>
     /// Asserts concurrency 1 and 8 yield the same kill count for <paramref name="configFileName"/>, within the
-    /// calibrated bounds (the same for every mode: the covered modes are all protected, and <c>off</c> measures
-    /// the same count on this fixture).
+    /// calibrated bounds. Counts may differ between coverage modes.
     /// </summary>
-    private static async Task AssertConcurrencyParityAsync(string configFileName, int maximumExpectedKilled = MaximumExpectedKilled)
+    private static async Task AssertConcurrencyParityAsync(string configFileName)
     {
         var miniRoot = StrykerMtpConcurrencyKillCountTestSupport.FindDirectoryUnderRepository(
             "integrationtest",
@@ -125,7 +121,7 @@ public class Stryker3832FastTests
         atOne.Timeout.ShouldBe(0);
         atParallel.Timeout.ShouldBe(0);
         atOne.Killed.ShouldBeGreaterThan(MinimumExpectedKilled);
-        atOne.Killed.ShouldBeLessThan(maximumExpectedKilled);
+        atOne.Killed.ShouldBeLessThan(MaximumExpectedKilled);
         atParallel.CoveredVerdicts.ShouldBe(atOne.CoveredVerdicts);
         atParallel.Killed.ShouldBe(atOne.Killed);
     }
@@ -187,6 +183,7 @@ public class Stryker3832FastTests
         var isolated = await StrykerMtpConcurrencyKillCountTestSupport.RunStrykerAndGetCountsAsync(
             cliDll, testProject, isolatedConfig, ParallelConcurrency, StrykerRunTimeout, solutionPath);
 
+        perTest.Timeout.ShouldBe(0);
         isolated.Timeout.ShouldBe(0);
         isolated.Killed.ShouldBeGreaterThan(MinimumExpectedKilled);
         isolated.CoveredVerdicts.ShouldBe(perTest.CoveredVerdicts);

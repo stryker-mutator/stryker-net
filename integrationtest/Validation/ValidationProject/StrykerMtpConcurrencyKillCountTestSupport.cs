@@ -212,6 +212,11 @@ internal static class StrykerMtpConcurrencyKillCountTestSupport
             UseShellExecute = false
         };
 
+        // Reusable MSBuild workers can keep redirected pipes open after the nested build exits.
+        // Scope this to the fixture's subprocesses, including builds launched by Stryker.
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+
         using var process = new Process { StartInfo = psi };
         process.Start();
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
