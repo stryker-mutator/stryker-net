@@ -43,6 +43,7 @@ public interface IStrykerOptions : IStrykerBuildOptions
     IEnumerable<Mutator> ExcludedMutations { get; init; }
     string FallbackVersion { get; init; }
     IEnumerable<Regex> IgnoredMethods { get; init; }
+    IEnumerable<IgnoredMethodArgument> IgnoredMethodArguments { get; init; }
     bool IsSolutionContext { get; }
     ILogOptions LogOptions { get; init; }
     string ModuleName { get; init; }

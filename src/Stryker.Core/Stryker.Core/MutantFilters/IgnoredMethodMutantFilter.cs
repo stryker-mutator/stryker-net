@@ -22,9 +22,27 @@ public sealed class IgnoredMethodMutantFilter : IMutantFilter
     private readonly SyntaxTriviaRemover _triviaRemover = new();
 
         public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) =>
-            options.IgnoredMethods.Any() ?
-                    mutants.Where(m => !IsPartOfIgnoredMethodCall(m.Mutation.OriginalNode, options)) :
+            options.IgnoredMethods.Any() || options.IgnoredMethodArguments?.Any() == true ?
+                    mutants.Where(m => !IsPartOfIgnoredMethodCall(m.Mutation.OriginalNode, options)
+                                       && !IsInIgnoredArgument(m.Mutation.OriginalNode, options)) :
                     mutants;
+
+    private bool IsInIgnoredArgument(SyntaxNode syntaxNode, IStrykerOptions options) =>
+        options.IgnoredMethodArguments?.Any() == true
+        && syntaxNode.AncestorsAndSelf()
+            .TakeWhile(n => n is not MemberDeclarationSyntax)
+            .OfType<ArgumentSyntax>()
+            .Any(argument => argument.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } list
+                             && options.IgnoredMethodArguments.Any(ignored =>
+                                 ignored.Index == list.Arguments.IndexOf(argument)
+                                 && ignored.Method.IsMatch(InvokedExpression(invocation))));
+
+    // `a?.B(x)` binds `.B` to `a` through the enclosing conditional access; match it as `a.B`.
+    private string InvokedExpression(InvocationExpressionSyntax invocation) =>
+        invocation.Expression is MemberBindingExpressionSyntax binding
+        && invocation.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>() is { } conditional
+            ? _triviaRemover.Visit(conditional.Expression) + _triviaRemover.Visit(binding).ToString()
+            : _triviaRemover.Visit(invocation.Expression).ToString();
 
     private bool IsPartOfIgnoredMethodCall(SyntaxNode syntaxNode, IStrykerOptions options, bool canGoUp = true) => syntaxNode switch
     {

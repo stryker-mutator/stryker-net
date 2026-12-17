@@ -25,6 +25,63 @@ public class IgnoredMethodMutantFilterTests : TestBase
         target.DisplayName.ShouldBe("method filter");
     }
 
+    [TestMethod]
+    [DataRow("_featureFlagProvider.GetSync(\"flag\", false);", "false", true)]
+    [DataRow("_featureFlagProvider.GetSync(\"flag\", false);", "\"flag\"", false)]
+    [DataRow("await _featureFlagProvider.Get<bool>(\"flag\", false);", "false", true)]
+    [DataRow("_featureFlagProvider.GetSync(\"flag\", Compute(x == 1));", "x == 1", true)]
+    [DataRow("_featureFlagProvider?.GetSync(\"flag\", false);", "false", true)]
+    [DataRow("_featureFlagProvider.GetSync(\"flag\", defaultValue: false);", "false", true)]
+    [DataRow("Other(\"flag\", false);", "false", false)]
+    [DataRow("_featureFlagProvider.GetSync(\"flag\", false, x == 1);", "x == 1", false)]
+    public void ShouldFilterOnlyTheIgnoredArgument(string statement, string anchor, bool shouldSkipMutant)
+    {
+        var source = $@"class Test{{async void StubMethod() {{ {statement} }} }}";
+        var mutant = new Mutant
+        {
+            Mutation = new Mutation
+            {
+                OriginalNode = InnermostExpression(source, anchor)
+            }
+        };
+        var options = new StrykerOptions
+        {
+            IgnoredMethodArguments = new IgnoreMethodsInput { SuppliedInput = new[] { "*FeatureFlagProvider.Get*[1]" } }.ValidateArguments()
+        };
+
+        var filteredMutants = new IgnoredMethodMutantFilter().FilterMutants(new[] { mutant }, null, options);
+
+        if (shouldSkipMutant)
+        {
+            filteredMutants.ShouldNotContain(mutant);
+        }
+        else
+        {
+            filteredMutants.ShouldContain(mutant);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("if (_featureFlagProvider.GetSync(\"flag\", false)) {}", "_featureFlagProvider.GetSync(\"flag\", false)")]
+    [DataRow("if (await _featureFlagProvider.Get(\"flag\", false)) {}", "await _featureFlagProvider.Get(\"flag\", false)")]
+    public void ShouldKeepMutantsOfTheCallItselfWhenOnlyAnArgumentIsIgnored(string statement, string anchor)
+    {
+        var source = $@"class Test{{async void StubMethod() {{ {statement} }} }}";
+        var mutant = new Mutant
+        {
+            Mutation = new Mutation
+            {
+                OriginalNode = InnermostExpression(source, anchor)
+            }
+        };
+        var options = new StrykerOptions
+        {
+            IgnoredMethodArguments = new IgnoreMethodsInput { SuppliedInput = new[] { "*FeatureFlagProvider.Get*[1]" } }.ValidateArguments()
+        };
+
+        new IgnoredMethodMutantFilter().FilterMutants(new[] { mutant }, null, options).ShouldContain(mutant);
+    }
+
     // filter should support documented cases
     [TestMethod]
     [DataRow("IgnoredMethod(true);", "true", true)]
@@ -768,6 +825,11 @@ public class MutantFilters_DoNotIgnoreOtherMutantsInFile
         Microsoft.CodeAnalysis.SyntaxNode GetOriginalNode(string node) =>
             baseSyntaxTree.FindNode(new TextSpan(source.IndexOf(node, StringComparison.OrdinalIgnoreCase), node.Length));
     }
+
+    // FindNode returns the outermost node of a span, which for a bare argument is the ArgumentSyntax, not the expression.
+    private static ExpressionSyntax InnermostExpression(string source, string anchor) =>
+        (ExpressionSyntax)CSharpSyntaxTree.ParseText(source).GetRoot()
+            .FindNode(new TextSpan(source.IndexOf(anchor), anchor.Length), getInnermostNodeForTie: true);
 
     private T FindEnclosingNode<T>(SyntaxNode start) where T : SyntaxNode =>
         start switch
