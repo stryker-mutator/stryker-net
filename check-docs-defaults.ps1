@@ -124,7 +124,7 @@ function Get-CodeDefaults([string]$directory) {
     $defaults = @{}
     Get-ChildItem -LiteralPath $directory -Filter '*.cs' | ForEach-Object {
         $file = $_
-        $lines = Get-Content -LiteralPath $file.FullName
+        $lines = @(Get-Content -LiteralPath $file.FullName)
         for ($i = 0; $i -lt $lines.Count; $i++) {
             if ($lines[$i] -notmatch 'public\s+override\s+[\w<>?,\.\[\]\s]+\s+Default\s*=>\s*(?<expr>.+?);\s*$') { continue }
             $expr = $Matches['expr'].Trim()
@@ -175,20 +175,8 @@ function Convert-CodeExpression([string]$expr, [string]$file) {
     # Require the full initializer expression (empty or omitted constructor args, nothing after '}')
     # so constructor arguments and chained calls fall through to nonliteral.
     if ($expr -match '^(?:new(?:\s+[\w\.<>,\s]+)?(?:\s*\(\s*\)|\s*\[\s*\])?|string\[\s*\])\s*\{(?<items>[^}]*)\}$') {
-        $items = @(Get-QuotedLiterals $Matches['items'])
-        # non-string members (e.g. `new List<string> { _defaultInput }`) are resolved
-        # as constants defined in the same file; anything unresolvable is non-literal
-        $residual = ($Matches['items'] -replace '"(?:[^"\\]|\\.)*"', '') -replace '\s', ''
-        if ($residual -ne '') {
-            foreach ($token in ($residual -split ',' | Where-Object { $_ -ne '' })) {
-                $resolved = Resolve-ConstantInFile $token $file
-                if ($null -eq $resolved) {
-                    return [pscustomobject]@{ Kind = 'nonliteral'; Value = $expr }
-                }
-                $items += $resolved
-            }
-        }
-        return [pscustomobject]@{ Kind = 'list'; Value = $items }
+        $list = Convert-StringList $Matches['items'] $file
+        if ($null -ne $list) { return $list }
     }
     if ($expr -match '^Enumerable\.Empty<[\w<>\s]+>\(\)$') {
         return [pscustomobject]@{ Kind = 'list'; Value = @() }
@@ -203,15 +191,31 @@ function Convert-CodeExpression([string]$expr, [string]$file) {
     return [pscustomobject]@{ Kind = 'nonliteral'; Value = $expr }
 }
 
-# Extracts every double-quoted string literal from a C# expression fragment.
-function Get-QuotedLiterals([string]$text) {
-    @([regex]::Matches($text, '"(?<text>(?:[^"\\]|\\.)*)"') |
-        ForEach-Object { [regex]::Unescape($_.Groups['text'].Value) })
+# Match complete comma-separated elements before resolving any values. The config
+# fallback list permits only literals; Input lists may also name a local field.
+function Convert-StringList([string]$text, [string]$file = '') {
+    $literal = '"(?<text>[^"\\\r\n]*)"'
+    $element = if ($file) { "(?:$literal|(?<identifier>[A-Za-z_]\w*))" } else { $literal }
+    $match = [regex]::Match($text, "\A\s*(?:(?<item>$element)(?:\s*,\s*(?<item>$element))*\s*,?\s*)?\z")
+    if (-not $match.Success) { return $null }
+
+    $items = foreach ($capture in $match.Groups['item'].Captures) {
+        $token = $capture.Value
+        if ($token -cmatch "\A$literal\z") {
+            $Matches['text']
+        } else {
+            $resolved = Resolve-ConstantInFile $token $file
+            if ($null -eq $resolved) { return $null }
+            $resolved
+        }
+    }
+    return [pscustomobject]@{ Kind = 'list'; Value = @($items) }
 }
 
 function Resolve-ConstantInFile([string]$identifier, [string]$file) {
     $text = Get-Content -LiteralPath $file -Raw
-    if ($text -match "\b$identifier\s*=\s*`"(?<value>[^""]*)`"") {
+    $name = [regex]::Escape($identifier)
+    if ($text -cmatch ('(?m)^[ \t]*(?:(?:public|private|internal|protected|static)[ \t]+)*(?:const|readonly)[ \t]+string[ \t]+{0}\s*=\s*"(?<value>[^"\\\r\n]*)"\s*;' -f $name)) {
         return $Matches['value']
     }
     return $null
@@ -255,7 +259,7 @@ $customCodeLocations = @{
     # compare against the first element of the code list rather than any member.
     'config-file' = @{
         File    = 'src/Stryker.CLI/Stryker.CLI/ConfigBuilder.cs'
-        Pattern = '_defaultConfigFileNames\s*=\s*\[(?<items>[^\]]*)\]'
+        Pattern = '^\s*private readonly string\[\]\s+_defaultConfigFileNames\s*=\s*\[(?<items>[^\]]*)\]\s*;\s*(?://.*)?$'
         Mode    = 'first'
     }
     # skip-version-check's default is documented in the CLI option help text
@@ -369,13 +373,15 @@ function Get-InputClassName([string]$docsName, [hashtable]$codeDefaults) {
 function Get-CustomCodeValue([hashtable]$location, [string]$repoRoot) {
     $path = Join-Path $repoRoot $location.File
     if (-not (Test-Path $path)) { return $null }
-    $lines = Get-Content -LiteralPath $path
+    $lines = @(Get-Content -LiteralPath $path)
     for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -notmatch $location.Pattern) { continue }
+        if ($lines[$i] -cnotmatch $location.Pattern) { continue }
         if ($Matches.ContainsKey('items')) {
+            $list = Convert-StringList $Matches['items']
+            if ($null -eq $list) { return $null }
             return [pscustomobject]@{
                 Kind = 'list'
-                Value = @(Get-QuotedLiterals $Matches['items'])
+                Value = $list.Value
                 Line = $i + 1
             }
         }
@@ -558,8 +564,10 @@ foreach ($docsEntry in $docsDefaults) {
             }
         }
         $compositeCode = ($checks.Keys | ForEach-Object {
-            $keyParsed = $codeDefaults[$checks[$_]].Parsed
-            "$_=$(if ($keyParsed.Kind -eq 'nonliteral') { '<unresolvable>' } else { Format-CodeValue $keyParsed })"
+            $inputName = $checks[$_]
+            $keyParsed = if ($codeDefaults.ContainsKey($inputName)) { $codeDefaults[$inputName].Parsed } else { $null }
+            $keyValue = if ($null -eq $keyParsed) { '<missing>' } elseif ($keyParsed.Kind -eq 'nonliteral') { '<unresolvable>' } else { Format-CodeValue $keyParsed }
+            "$_=$keyValue"
         }) -join ', '
         $status = if ($compositeOk) { 'ok' } else { 'MISMATCH' }
         Add-SummaryRow $name $docsEntry.DefaultRaw $compositeCode $status 'threshold input classes'
