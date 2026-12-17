@@ -1,14 +1,15 @@
 {
     "private": true,
-    "version": "5.1.0",
-    "versionPrefix": "5.1.0",
+    "version": "5.2.0",
+    "versionPrefix": "5.2.0",
     "versionSuffix": "",
     "scripts": {
         "prepare-release": "node prepare-release.js"
     },
     "devDependencies": {
         "conventional-changelog-angular": "^8.3.1",
-        "conventional-recommended-bump": "^6.1.0",
+        "conventional-changelog": "^7.2.1",
+        "conventional-recommended-bump": "^11.2.0",
         "semver": "^7.6.0"
     }
 }

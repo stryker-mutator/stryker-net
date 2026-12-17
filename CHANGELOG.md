@@ -9,6 +9,29 @@ For historical release notes prior to the consolidated changelog, see the packag
 
 <!-- changelog -->
 
+# [5.2.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@5.1.0...dotnet-stryker@5.2.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **analysis:** define SolutionDir with the solution's directory ([#4043](https://github.com/stryker-mutator/stryker-net/issues/4043)) ([2a7ec82](https://github.com/stryker-mutator/stryker-net/commit/2a7ec82dd3987589227a331b47a881c26bf64e97))
+* **analysis:** race issue with logger during analysis ([#3986](https://github.com/stryker-mutator/stryker-net/issues/3986)) ([92174f6](https://github.com/stryker-mutator/stryker-net/commit/92174f6cbf18eac1c670a7a86a23217675f33ea4)), closes [#3746](https://github.com/stryker-mutator/stryker-net/issues/3746)
+* **cli:** always return statuscode 1 on compilation error  ([#4051](https://github.com/stryker-mutator/stryker-net/issues/4051)) ([527066f](https://github.com/stryker-mutator/stryker-net/commit/527066f66d40fec684d6d80534db2cd3380a6431))
+* **initial test:** correctly compute failed test ratio ([#3985](https://github.com/stryker-mutator/stryker-net/issues/3985)) ([d01e57d](https://github.com/stryker-mutator/stryker-net/commit/d01e57dd3b85b9b734cad1d61e3467995da0b0e8)), closes [#3952](https://github.com/stryker-mutator/stryker-net/issues/3952)
+* **linq mutator:** only mutate invocation expression ([#4007](https://github.com/stryker-mutator/stryker-net/issues/4007)) ([00c1c55](https://github.com/stryker-mutator/stryker-net/commit/00c1c557f6d5b33412c1d82fee0b0fb10cbb967a)), closes [#2762](https://github.com/stryker-mutator/stryker-net/issues/2762)
+* **mtp:** Improve performance in multithreaded situations to prevent false timeout flags ([#3917](https://github.com/stryker-mutator/stryker-net/issues/3917)) ([3564062](https://github.com/stryker-mutator/stryker-net/commit/3564062d503cb1c95ecf1ab1d7283feccdd1a6d4)), closes [#3915](https://github.com/stryker-mutator/stryker-net/issues/3915) [#3915](https://github.com/stryker-mutator/stryker-net/issues/3915)
+* **mtp:** include the failure message and stack trace of failing tests ([#3988](https://github.com/stryker-mutator/stryker-net/issues/3988)) ([8b8673b](https://github.com/stryker-mutator/stryker-net/commit/8b8673b4bc8d9f0c3ce006abaf8f601eea14981a)), closes [#3952](https://github.com/stryker-mutator/stryker-net/issues/3952)
+* **mtp:** reset per-test coverage relays when a test host is discarded ([#3916](https://github.com/stryker-mutator/stryker-net/issues/3916)) ([4c52de6](https://github.com/stryker-mutator/stryker-net/commit/4c52de6d492942b7294cc71a5b7aef57e7006fe7)), closes [#3871](https://github.com/stryker-mutator/stryker-net/issues/3871) [#3871](https://github.com/stryker-mutator/stryker-net/issues/3871) [#3856](https://github.com/stryker-mutator/stryker-net/issues/3856)
+* **mtp:** use each test's reported duration as its initial run time ([#3957](https://github.com/stryker-mutator/stryker-net/issues/3957)) ([3ed9347](https://github.com/stryker-mutator/stryker-net/commit/3ed9347086a2ed4c7bcf4a8a8ed900bada9f748c)), closes [#3956](https://github.com/stryker-mutator/stryker-net/issues/3956) [#3731](https://github.com/stryker-mutator/stryker-net/issues/3731)
+* **mutation:** improve mutation of interpolated strings ([#4046](https://github.com/stryker-mutator/stryker-net/issues/4046)) ([6e44654](https://github.com/stryker-mutator/stryker-net/commit/6e44654cca4f6f8693fbf427fefeb5566f1e931d))
+* **orchestration:** declare orchestrator for ElementAccessSyntax ([#3911](https://github.com/stryker-mutator/stryker-net/issues/3911)) ([0351024](https://github.com/stryker-mutator/stryker-net/commit/03510246f93de65afbac68a14ebab657c218c2fe)), closes [#3909](https://github.com/stryker-mutator/stryker-net/issues/3909)
+* **performance:** Tests list related performance optimization ([#3941](https://github.com/stryker-mutator/stryker-net/issues/3941)) ([2e7c1cf](https://github.com/stryker-mutator/stryker-net/commit/2e7c1cf9b23d4575b4f429a7803af7d865522a41))
+
+
+### Features
+
+* **analyzer:** support compiler features with explicit value ([#4013](https://github.com/stryker-mutator/stryker-net/issues/4013)) ([ab2a17d](https://github.com/stryker-mutator/stryker-net/commit/ab2a17d258277cb3edd3deff7a921dac6302d9cc))
+
 # [5.1.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@5.0.0...dotnet-stryker@5.1.0) (2026-11-10)
 
 
