@@ -172,6 +172,7 @@ internal sealed class TestingPlatformClient : ITestingPlatformClient
             update.LineEnd,
             GetString(update.Node, LocationType),
             GetString(update.Node, LocationMethod),
+            update.DurationInMilliseconds,
             update.ErrorMessage,
             update.ErrorStackTrace);
 

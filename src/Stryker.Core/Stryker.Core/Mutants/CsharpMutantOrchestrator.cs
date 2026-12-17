@@ -57,6 +57,7 @@ public class CsharpMutantOrchestrator : BaseMutantOrchestrator<SyntaxTree, Seman
             t.Parent is ExpressionStatementSyntax or ForStatementSyntax),
         // prevent mutations to happen within member access expression
         new MemberAccessExpressionOrchestrator<MemberAccessExpressionSyntax>(),
+        new MemberAccessExpressionOrchestrator<ElementAccessExpressionSyntax>(),
         new MemberAccessExpressionOrchestrator<MemberBindingExpressionSyntax>(),
         new MemberAccessExpressionOrchestrator<SimpleNameSyntax>(),
         new MemberAccessExpressionOrchestrator<PostfixUnaryExpressionSyntax>(t =>
@@ -64,6 +65,7 @@ public class CsharpMutantOrchestrator : BaseMutantOrchestrator<SyntaxTree, Seman
         // ensure pattern syntax nodes are mutated (as they are neither expression nor statements, they are not mutated by default)
         new NodeSpecificOrchestrator<PatternSyntax, PatternSyntax>(),
         new NodeSpecificOrchestrator<SubpatternSyntax, SubpatternSyntax>(),
+        new InterpolatedStringOrchestrator(),
         new ConditionalExpressionOrchestrator(),
         new ConstantPatternSyntaxOrchestrator(),
         // ensure static constructs are marked properly

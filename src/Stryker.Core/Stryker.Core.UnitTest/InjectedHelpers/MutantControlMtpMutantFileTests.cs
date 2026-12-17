@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -265,6 +266,10 @@ public class MutantControlMtpMutantFileTests : TestBase
         var mutantControl = GetMutantControl(assembly);
         SetStaticField(mutantControl, "_mutantMmfReady", false);
         SetStaticField(mutantControl, "_mutantMmfFailed", true);
+        if (mutantControl.GetField("_mutantAccessor", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null) is MemoryMappedViewAccessor accessor)
+        {
+            accessor.SafeMemoryMappedViewHandle.DangerousRelease();
+        }
         DisposeStaticField(mutantControl, "_mutantAccessor");
         DisposeStaticField(mutantControl, "_mutantMmf");
     }

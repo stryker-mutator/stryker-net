@@ -52,7 +52,15 @@ public class MicrosoftTestingPlatformRunner : IDisposable
     private readonly HashSet<string> _initializedPerTestFiles = new();
     private readonly Dictionary<string, int> _perTestEpochCounters = new();
 
+    private TestCaseFilterExpression? _strykerSideFilter;
+
     private string RunnerId => $"MtpRunner-{_id}";
+
+    /// <summary>
+    /// Whether a test application applies <c>test-case-filter</c> itself through the MTP <c>--filter</c> option.
+    /// Exposed for unit testing.
+    /// </summary>
+    internal Func<string, bool> SupportsNativeTestCaseFilter { get; init; } = DefaultTestServerConnectionFactory.SupportsTestCaseFilter;
 
     /// <summary>
     /// Path of the mutant-id control file this runner shares with its test hosts. Exposed for unit testing.
@@ -327,6 +335,28 @@ public class MicrosoftTestingPlatformRunner : IDisposable
                 DeleteFileIfExists(relayFilePath);
             }
             DeleteFileIfExists(epochFilePath);
+        }
+    }
+
+    /// <summary>
+    /// Starts an assembly's per-test files from scratch, as for its first test: no relay or coverage
+    /// file left by an earlier run or host, and the epoch file back at request 0.
+    /// Callers hold <see cref="_serverLock"/>.
+    /// </summary>
+    private void ResetPerTestFiles(string assembly)
+    {
+        var epochFilePath = GetPerTestEpochFilePath(assembly);
+
+        // Relays left behind by an earlier run or host would be waited on and never acknowledge, or
+        // worse already show this epoch, so clear them before the host creates its own
+        foreach (var staleRelayFilePath in EnumerateEpochRelayFiles(epochFilePath))
+        {
+            DeleteFileIfExists(staleRelayFilePath);
+        }
+        InitializeEpochFile(epochFilePath);
+        foreach (var staleCoverageFilePath in EnumerateCoverageFiles(GetPerTestCoverageFilePath(assembly)))
+        {
+            DeleteFileIfExists(staleCoverageFilePath);
         }
     }
 
@@ -674,17 +704,7 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         {
             if (_initializedPerTestFiles.Add(assembly))
             {
-                // Relays left behind by an earlier run would be waited on and never acknowledge, or worse
-                // already show this epoch, so clear them before the host creates its own
-                foreach (var staleRelayFilePath in EnumerateEpochRelayFiles(epochFilePath))
-                {
-                    DeleteFileIfExists(staleRelayFilePath);
-                }
-                InitializeEpochFile(epochFilePath);
-                foreach (var staleCoverageFilePath in EnumerateCoverageFiles(coverageFilePath))
-                {
-                    DeleteFileIfExists(staleCoverageFilePath);
-                }
+                ResetPerTestFiles(assembly);
             }
         }
 
@@ -864,6 +884,19 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             await deadServer.StopAsync(force: true).ConfigureAwait(false);
         }
 
+        // A host that replaces a discarded or dead one must not inherit its relays: they are named per
+        // mutated assembly, not per process, and the new host only starts a poller for an assembly once
+        // that assembly's mutated code runs. Left in place, every later per-test capture would wait on a
+        // relay nobody acknowledges and come back Dubious, so start the files over for the new host.
+        lock (_serverLock)
+        {
+            if (_initializedPerTestFiles.Contains(assembly))
+            {
+                ResetPerTestFiles(assembly);
+                _perTestEpochCounters.Remove(assembly);
+            }
+        }
+
         var environmentVariables = BuildEnvironmentVariables(assembly);
         var server = new AssemblyTestServer(assembly, environmentVariables, _logger, RunnerId, _options);
 
@@ -908,6 +941,14 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         {
             var server = await GetOrCreateServerAsync(assembly).ConfigureAwait(false);
             var tests = await server.DiscoverTestsAsync().ConfigureAwait(false);
+            var filter = GetStrykerSideFilter(assembly);
+            if (filter is not null)
+            {
+                var discoveredCount = tests.Count;
+                tests = tests.Where(filter.Matches).ToList();
+                _logger.LogDebug("{RunnerId}: test-case-filter selected {SelectedCount} of {DiscoveredCount} tests in {Assembly}",
+                    RunnerId, tests.Count, discoveredCount, assembly);
+            }
 
             lock (_discoveryLock)
             {
@@ -929,6 +970,21 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             _logger.LogError(ex, "{RunnerId}: Failed to discover tests in {Assembly}", RunnerId, assembly);
             throw new InputException($"Test discovery failed for assembly '{assembly}'.", ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Returns the filter Stryker applies to the discovered tests of <paramref name="assembly"/>, or null
+    /// when no test-case-filter is configured or the test application applies it through '--filter'.
+    /// </summary>
+    internal TestCaseFilterExpression? GetStrykerSideFilter(string assembly)
+    {
+        var filter = _options?.TestCaseFilter;
+        if (string.IsNullOrWhiteSpace(filter) || SupportsNativeTestCaseFilter(assembly))
+        {
+            return null;
+        }
+
+        return _strykerSideFilter ??= TestCaseFilterExpression.Parse(filter);
     }
 
     internal List<TestNode>? GetDiscoveredTests(string assembly)
@@ -1090,11 +1146,11 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         public ITestIdentifiers BuildExecutedTests() =>
             _totalDiscoveredTests > 0 && _totalExecutedTests >= _totalDiscoveredTests
                 ? TestIdentifierList.EveryTest()
-                : new TestIdentifierList(_executedTests);
+                : new WrappedIdentifierEnumeration(_executedTests);
 
-        public ITestIdentifiers BuildFailedTests() => new TestIdentifierList(_failedTests);
+        public ITestIdentifiers BuildFailedTests() => new WrappedIdentifierEnumeration(_failedTests);
 
-        public ITestIdentifiers BuildTimedOutTests() => new TestIdentifierList(TimedOutTests);
+        public ITestIdentifiers BuildTimedOutTests() => new WrappedIdentifierEnumeration(TimedOutTests);
 
         public string BuildErrorMessage() => string.Join(Environment.NewLine, _errorMessages);
 
@@ -1432,6 +1488,15 @@ public class MicrosoftTestingPlatformRunner : IDisposable
                     }
                 }
 
+                if (tests is not { Count: > 0 } && GetStrykerSideFilter(assembly) is not null)
+                {
+                    // Without a test list the host would run every test, ignoring the test-case-filter.
+                    // An empty list means nothing in this assembly matched, so there is nothing to run.
+                    return tests is null
+                        ? (new TestRunResult(false, $"No discovered tests for {Path.GetFileName(assembly)}; refusing to run tests outside the test-case-filter."), false)
+                        : (BuildTestRunResult([], 0, TimeSpan.Zero), false);
+                }
+
                 var testsToRun = tests?.Where(t => testUidFilter is null || testUidFilter(t)).ToArray();
 
                 // A fresh host runs static initializers under whichever mutant is active first, and keeps that
@@ -1514,18 +1579,18 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             if (TestNodeStates.IsFailure(state))
             {
                 failedTests.Add(finished.Node.Uid);
-                errorMessages.Add(message);
+                errorMessages.Add(DescribeFailure(finished.Node));
             }
             else if (TestNodeStates.IsTimeout(state))
             {
                 timedOutTests.Add(finished.Node.Uid);
-                errorMessages.Add(message);
+                errorMessages.Add(DescribeFailure(finished.Node));
             }
         }
 
         lock (_discoveryLock)
         {
-            // MTP doesn't report per-test timing, so approximate with the average
+            // use the suite average when an adapter omits the test duration
             var perTestDuration = finishedTests.Count > 0
                 ? TimeSpan.FromTicks(duration.Ticks / finishedTests.Count)
                 : TimeSpan.Zero;
@@ -1533,7 +1598,11 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             foreach (var testResult in finishedTests.Where(tr => _testDescriptions.ContainsKey(tr.Node.Uid)))
             {
                 var testDescription = _testDescriptions[testResult.Node.Uid];
-                testDescription.RegisterInitialTestResult(new MtpTestResult(perTestDuration));
+                var testDuration = testResult.Node.DurationMilliseconds is { } milliseconds
+                    && milliseconds >= 0 && double.IsFinite(milliseconds)
+                    ? TimeSpan.FromMilliseconds(milliseconds)
+                    : perTestDuration;
+                testDescription.RegisterInitialTestResult(new MtpTestResult(testDuration));
             }
         }
 
@@ -1544,10 +1613,10 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             ? TestIdentifierList.EveryTest()
             : new TestIdentifierList(finishedTests.Select(x => x.Node.Uid));
 
-        var failedTestIds = new TestIdentifierList(failedTests);
-        var timedOutTestIds = timedOutTests.Count == 0
+        var failedTestIds = new WrappedIdentifierEnumeration(failedTests);
+        ITestIdentifiers timedOutTestIds = timedOutTests.Count == 0
             ? TestIdentifierList.NoTest()
-            : new TestIdentifierList(timedOutTests);
+            : new WrappedIdentifierEnumeration(timedOutTests);
 
         return new TestRunResult(
             GetTestDescriptionsSnapshot(),
@@ -1557,6 +1626,22 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             errorMessagesStr,
             messages,
             duration);
+    }
+
+    private static string DescribeFailure(TestNode node)
+    {
+        var lines = new List<string> { $"{node.DisplayName}{Environment.NewLine}{Environment.NewLine}State: {node.ExecutionState}" };
+        if (!string.IsNullOrWhiteSpace(node.ErrorMessage))
+        {
+            lines.Add(node.ErrorMessage);
+        }
+
+        if (!string.IsNullOrWhiteSpace(node.ErrorStackTrace))
+        {
+            lines.Add(node.ErrorStackTrace);
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     public void Dispose()
