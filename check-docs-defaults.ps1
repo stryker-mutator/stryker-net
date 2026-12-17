@@ -87,7 +87,7 @@ function ConvertTo-HeadingSlug([string]$headingLine) {
 }
 
 function Get-DocsDefaults([string]$path) {
-    $lines = Get-Content -LiteralPath $path
+    $lines = @(Get-Content -LiteralPath $path)
     $sections = [ordered]@{}
     $current = $null
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -126,7 +126,7 @@ function Get-CodeDefaults([string]$directory) {
         $file = $_
         $lines = @(Get-Content -LiteralPath $file.FullName)
         for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($lines[$i] -notmatch 'public\s+override\s+[\w<>?,\.\[\]\s]+\s+Default\s*=>\s*(?<expr>.+?);\s*$') { continue }
+            if ($lines[$i] -cnotmatch '^\s*public\s+override\s+[\w<>?,\.\[\]\s]+\s+Default\s*=>\s*(?<expr>.+?)\s*;\s*(?://.*)?$') { continue }
             $expr = $Matches['expr'].Trim()
             $className = $file.BaseName
             if ($defaults.ContainsKey($className)) {
@@ -159,8 +159,8 @@ function Convert-CodeExpression([string]$expr, [string]$file) {
     if ($expr -eq 'string.Empty') {
         return [pscustomobject]@{ Kind = 'string'; Value = '' }
     }
-    if ($expr -match '^"(?<text>(?:[^"\\]|\\.)*)"$') {
-        return [pscustomobject]@{ Kind = 'string'; Value = [regex]::Unescape($Matches['text']) }
+    if ($expr -match '^"(?<text>[^"\\]*)"$') {
+        return [pscustomobject]@{ Kind = 'string'; Value = $Matches['text'] }
     }
     if ($expr -imatch '^(?<enum>[\w\.]+)\.(?<member>\w+)\.ToString\(\)$') {
         # e.g. MutationLevel.Standard.ToString() - the docs document the member name
@@ -180,6 +180,10 @@ function Convert-CodeExpression([string]$expr, [string]$file) {
     }
     if ($expr -match '^Enumerable\.Empty<[\w<>\s]+>\(\)$') {
         return [pscustomobject]@{ Kind = 'list'; Value = @() }
+    }
+    if ($expr -match '^\[(?<items>[^\]]*)\]$') {
+        $list = Convert-StringList $Matches['items'] $file
+        if ($null -ne $list) { return $list }
     }
     # bare identifier: try to resolve a constant like `private const string DefaultUrl = "..."` in the same file
     if ($expr -match '^[A-Za-z_]\w*$') {
@@ -248,6 +252,7 @@ $explicitMapping = @{
     'diag'                          = 'DiagModeInput'
     'output'                        = 'OutputPathInput'
     'dashboard-url'                 = 'DashboardUrlInput'
+    'build-property'                = 'BuildPropertiesInput'
 }
 
 # Custom code locations: options whose default is defined outside the Input classes,
@@ -265,26 +270,26 @@ $customCodeLocations = @{
     # skip-version-check's default is documented in the CLI option help text
     'skip-version-check' = @{
         File    = 'src/Stryker.CLI/Stryker.CLI/CommandLineConfig/CommandLineConfigReader.cs'
-        Pattern = 'AddCliOnlyInput\("skip-version-check".*\| default:\s*(?<value>\w+)'
+        Pattern = 'AddCliOnlyInput\("skip-version-check",\s*null,\s*"[^"]*\|\s*default:\s*(?<value>true|false)"'
         Mode    = 'string'
     }
     # concurrency's computed default: the divisor in the code formula must match the
     # divisor quoted in the docs prose ("your number of logical processors / N")
     'concurrency' = @{
         File    = 'src/Stryker.Configuration/Options/Inputs/ConcurrencyInput.cs'
-        Pattern = 'Environment\.ProcessorCount\s*/\s*(?<value>\d+)'
+        Pattern = '^\s*public override int\?\s+Default\s*=>\s*Math\.Max\(\s*Environment\.ProcessorCount\s*/\s*(?<value>\d+)\s*,\s*1\s*\)\s*;\s*(?://.*)?$'
         Mode    = 'formula'
     }
     # the docs document `null` (absent = auto-detect); that semantics only holds while
     # the code flag literal stays false - any other literal means docs drift
     'since.enabled' = @{
         File    = 'src/Stryker.Configuration/Options/Inputs/SinceInput.cs'
-        Pattern = 'Default\s*=>\s*(?<value>true|false)'
+        Pattern = '^\s*public override bool\?\s+Default\s*=>\s*(?<value>true|false)\s*;\s*(?://.*)?$'
         Mode    = 'autoDetect'
     }
     'baseline.enabled' = @{
         File    = 'src/Stryker.Configuration/Options/Inputs/WithBaselineInput.cs'
-        Pattern = 'Default\s*=>\s*(?<value>true|false)'
+        Pattern = '^\s*public override bool\?\s+Default\s*=>\s*(?<value>true|false)\s*;\s*(?://.*)?$'
         Mode    = 'autoDetect'
     }
 }
@@ -407,13 +412,15 @@ function Test-DocsValueMatchesCode([string]$docsValue, [pscustomobject]$code, [s
     $docsIsBackticked = $docsTrimmed -match '^`(?<inner>[^`]+)`$'
     $docsInner = if ($docsIsBackticked) { $Matches['inner'].Trim() } else { $docsTrimmed }
     # strip a wrapping pair of double quotes from the docs value (`""` means empty string)
-    if ($docsInner -match '^"(?<quoted>[^"]*)"$') {
+    $docsIsQuoted = $docsInner -match '^"(?<quoted>[^"]*)"$'
+    if ($docsIsQuoted) {
         $docsInner = $Matches['quoted']
     }
+    $docsIsNull = $docsIsBackticked -and -not $docsIsQuoted -and $docsInner -ieq 'null'
 
     switch ($code.Kind) {
         'null' {
-            if ($docsIsBackticked -and $docsInner -ieq 'null') { return $true }
+            if ($docsIsNull) { return $true }
             if ($comparisonMode -eq 'passthrough') {
                 # the code default is null (inherited from the project/SDK); the docs entry
                 # must stay prose describing that source - a documented literal here means
@@ -435,17 +442,17 @@ function Test-DocsValueMatchesCode([string]$docsValue, [pscustomobject]$code, [s
             if (-not $docsIsBackticked) { return $false }
             if ($comparisonMode -eq 'formula') {
                 # the code value is the divisor; the docs prose must quote the same one
-                if ($docsInner -notmatch '/\s*(?<divisor>\d+)') { return $false }
+                if ($docsInner -notmatch '^your number of logical processors\s*/\s*(?<divisor>\d+)$') { return $false }
                 return [double]$Matches['divisor'] -eq [double]$code.Value
             }
             if ($comparisonMode -eq 'autoDetect') {
                 # the docs document null (absent = auto-detect); that only holds while the
                 # code flag literal stays false
-                if ($docsInner -ieq 'null') { return [string]$code.Value -ieq 'false' }
+                if ($docsIsNull) { return [string]$code.Value -ieq 'false' }
                 $docsBool = $docsInner -ieq 'true' ? $true : ($docsInner -ieq 'false' ? $false : $null)
                 return $null -ne $docsBool -and $docsBool -eq ($code.Value -ieq 'true')
             }
-            if ($docsInner -ieq 'null') { return [string]$code.Value -eq '' }
+            if ($docsIsNull) { return [string]$code.Value -eq '' }
             if ($ignoreCase) { return $docsInner -ieq [string]$code.Value }
             return $docsInner -ceq [string]$code.Value
         }
@@ -453,7 +460,7 @@ function Test-DocsValueMatchesCode([string]$docsValue, [pscustomobject]$code, [s
             if (-not $docsIsBackticked) { return $false }
             $docsItems = @($docsInner -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
             $codeItems = @([string[]]$code.Value)
-            if ($docsInner -ieq 'null') { return $codeItems.Count -eq 0 }
+            if ($docsIsNull) { return $codeItems.Count -eq 0 }
             # 'first' mode: the docs document the highest-precedence fallback (e.g. config file names)
             if ($comparisonMode -eq 'first') {
                 if ($docsItems.Count -ne 1 -or $codeItems.Count -eq 0) { return $false }
@@ -505,7 +512,7 @@ function Add-SummaryRow([string]$name, [string]$docsValue, [string]$codeValue, [
     }
 }
 
-$docsDefaults = Get-DocsDefaults $docsPath
+$docsDefaults = @(Get-DocsDefaults $docsPath)
 $docsByName = @{}
 foreach ($entry in $docsDefaults) {
     $docsByName[$entry.Name] = $entry
@@ -530,18 +537,35 @@ $mismatches = 0
 
 Write-Info ("Checking {0} documented defaults in {1} against {2} Input classes and {3} custom code anchors" -f $docsDefaults.Count, $DocsRelativePath, $codeDefaults.Count, $customCodeLocations.Count)
 
+if ($docsDefaults.Count -eq 0) {
+    Write-Annotation 'No documented defaults found' $DocsRelativePath 1
+    $mismatches++
+}
+
 foreach ($docsEntry in $docsDefaults) {
     $name = $docsEntry.Name
+    $checked++
 
     # Composite docs objects: every documented key maps to its own Input class
     if ($compositeChecks.Contains($name)) {
         $checks = $compositeChecks[$name]
         $pairs = @{}
-        foreach ($pair in [regex]::Matches($docsEntry.DefaultRaw, '(?<key>\w+):\s*(?<value>[^,}\s`]+)')) {
-            $pairs[$pair.Groups['key'].Value.ToLowerInvariant()] = $pair.Groups['value'].Value
-        }
-        $checked++
         $compositeOk = $true
+        if ($docsEntry.DefaultRaw -cmatch '^`\{\s*(?<body>[^{}]+)\s*\}`$') {
+            foreach ($pair in ($Matches['body'] -split ',')) {
+                if ($pair -cnotmatch '^\s*(?<key>[a-z]+)\s*:\s*(?<value>-?\d+(?:\.\d+)?)\s*$' -or
+                    $pairs.ContainsKey($Matches['key'])) {
+                    $compositeOk = $false
+                    break
+                }
+                $pairs[$Matches['key']] = $Matches['value']
+            }
+        } else {
+            $compositeOk = $false
+        }
+        if (-not $compositeOk) {
+            Write-Annotation "option '$name': expected a numeric object with unique keys" $DocsRelativePath $docsEntry.DefaultLine
+        }
         foreach ($key in $checks.Keys) {
             $inputName = $checks[$key]
             if (-not $pairs.ContainsKey($key)) {
@@ -550,8 +574,7 @@ foreach ($docsEntry in $docsDefaults) {
                 continue
             }
             $keyCode = if ($codeDefaults.ContainsKey($inputName)) { $codeDefaults[$inputName].Parsed } else { $null }
-            $isNumber = $pairs[$key] -match '^-?\d+(\.\d+)?$'
-            if ($null -eq $keyCode -or $keyCode.Kind -ne 'number' -or -not $isNumber -or [double]$pairs[$key] -ne [double]$keyCode.Value) {
+            if ($null -eq $keyCode -or $keyCode.Kind -ne 'number' -or [double]$pairs[$key] -ne [double]$keyCode.Value) {
                 $keyValue = if ($null -ne $keyCode) { Format-CodeValue $keyCode } else { '<missing>' }
                 Write-Annotation "option '${name}' key '${key}': documented value '$($pairs[$key])' does not match code default '$keyValue' ($inputName)" $DocsRelativePath $docsEntry.DefaultLine
                 $compositeOk = $false
@@ -587,10 +610,10 @@ foreach ($docsEntry in $docsDefaults) {
         $customCode = Get-CustomCodeValue $location $RepoRoot
         if ($null -eq $customCode) {
             Write-Annotation "option '$name': default not found in $($location.File) (pattern '$($location.Pattern)') - the code moved, update check-docs-defaults.ps1" $DocsRelativePath $docsEntry.HeadingLine
+            Add-SummaryRow $name $docsEntry.DefaultRaw '<missing or unsupported>' 'MISMATCH' $location.File
             $mismatches++
             continue
         }
-        $checked++
         if (-not (Test-DocsValueMatchesCode $docsEntry.DefaultRaw $customCode $location.Mode $ignoreCase)) {
             $message = "option '$name': documented default '$($docsEntry.DefaultRaw)' does not match code default '$(Format-CodeValue $customCode)' defined in $($location.File):$($customCode.Line)"
             Write-Annotation $message $DocsRelativePath $docsEntry.DefaultLine
@@ -640,7 +663,6 @@ foreach ($docsEntry in $docsDefaults) {
             (ConvertTo-NormalizedOptionName $label) -eq (ConvertTo-NormalizedOptionName $reference) -and
             $null -ne $expectedFragment -and
             $fragment -ceq $expectedFragment
-        $checked++
         if ($delegates -and $linkMatches) {
             Add-SummaryRow $name $docsEntry.DefaultRaw "delegates to $reference" 'ok' $source
             Write-Host "[ OK ] $name -> $reference (cross-reference)" -ForegroundColor Green
@@ -657,7 +679,6 @@ foreach ($docsEntry in $docsDefaults) {
         continue
     }
 
-    $checked++
     if (-not (Test-DocsValueMatchesCode $docsEntry.DefaultRaw $code.Parsed $mode $ignoreCase)) {
         $message = "option '$name': documented default '$($docsEntry.DefaultRaw)' does not match code default '$(Format-CodeValue $code.Parsed)' ($className)"
         Write-Annotation $message $DocsRelativePath $docsEntry.DefaultLine

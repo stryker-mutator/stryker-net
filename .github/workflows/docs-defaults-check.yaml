@@ -17,5 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Test the defaults checker
+        run: pwsh ./check-docs-defaults.Tests.ps1
+
       - name: Check documented default values
         run: pwsh ./check-docs-defaults.ps1

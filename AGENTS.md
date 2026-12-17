@@ -54,6 +54,7 @@ When a matching pull request already exists, contribute by commenting/reviewing 
 
 - Follow the repository's `.editorconfig` and [Microsoft C# coding guidelines](https://docs.microsoft.com/en-us/dotnet/csharp/programming-guide/inside-a-program/coding-conventions)
 - Create or edit unit tests or integration tests for all changes
+- For the docs-default checker, match complete default expressions and include single-line fixtures so strict-mode parsing failures cannot hide behind multi-line repository files.
 - Update documentation when adding features
 
 ### Pull Request Title Convention
