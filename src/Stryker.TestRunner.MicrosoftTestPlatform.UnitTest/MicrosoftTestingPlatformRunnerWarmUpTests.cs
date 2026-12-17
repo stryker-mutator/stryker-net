@@ -273,6 +273,15 @@ public class MicrosoftTestingPlatformRunnerWarmUpTests
     }
 
     [TestMethod]
+    public void RequiresFreshHost_IsTrueForEarlyActivationOutsideStaticCode()
+    {
+        var mutant = new Mock<IMutant>();
+        mutant.SetupGet(m => m.MustBeTestedInIsolation).Returns(true);
+
+        MicrosoftTestingPlatformRunner.RequiresFreshHost([StaticMutant(false), mutant.Object]).ShouldBeTrue();
+    }
+
+    [TestMethod]
     public void RequiresFreshHost_IsFalseWithoutMutants()
     {
         MicrosoftTestingPlatformRunner.RequiresFreshHost(null).ShouldBeFalse();

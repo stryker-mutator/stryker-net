@@ -76,6 +76,7 @@ When creating or updating pull requests, **always** use Angular-style convention
   - On **Windows**: Run `.\integration-tests.ps1` in the root of the repo (PowerShell 7 recommended)
   - On **macOS/Linux**: Run `pwsh ./integration-tests.ps1` in the root of the repo (requires [PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell))
 - Always run unit tests and integration tests after making a change
+- When changing MTP host reuse, cover `IsStaticValue` and `MustBeTestedInIsolation` independently: exact coverage can require early activation without marking a mutant static.
 
 ### Testing Locally
 

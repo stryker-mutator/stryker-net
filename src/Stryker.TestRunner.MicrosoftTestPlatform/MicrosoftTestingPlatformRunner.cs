@@ -1335,12 +1335,12 @@ public class MicrosoftTestingPlatformRunner : IDisposable
     }
 
     /// <summary>
-    /// True when a mutant sits in static code (a static initializer or static constructor). Such a mutant
-    /// only takes effect if it is active when the host first initializes that code, so it needs a host
-    /// that has not run anything yet, and nothing else may reuse the host afterwards.
+    /// Mutants in static code and mutants that coverage marks for early activation need to be active
+    /// before the host initializes the affected state. Run them on a fresh host without warm-up
+    /// and discard the host afterwards so later mutants cannot inherit that state.
     /// </summary>
     internal static bool RequiresFreshHost(IReadOnlyList<IMutant>? mutants) =>
-        mutants is not null && mutants.Any(mutant => mutant.IsStaticValue);
+        mutants is not null && mutants.Any(mutant => mutant.IsStaticValue || mutant.MustBeTestedInIsolation);
 
     /// <summary>
     /// Whether a fresh host runs all tests once with no mutant active before its first mutant. Without
@@ -1519,7 +1519,7 @@ public class MicrosoftTestingPlatformRunner : IDisposable
                 // killed; the next one starts on a fresh host (stryker-mutator/stryker-net#3832).
                 if (freshHost)
                 {
-                    // This host initialized its statics under a static mutant: no other mutant may reuse it.
+                    // This host initialized state with a mutant active: no other mutant may reuse it.
                     await DiscardServerAsync(assembly).ConfigureAwait(false);
                 }
                 else
