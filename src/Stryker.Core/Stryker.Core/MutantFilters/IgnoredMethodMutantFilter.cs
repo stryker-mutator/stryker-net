@@ -41,12 +41,15 @@ public sealed class IgnoredMethodMutantFilter : IMutantFilter
                                                                          options)),
 
         // Check if the current node is an object creation syntax (constructor invocation).
+        // An object built as an argument of an ignored call (e.g. a dictionary passed to a logger) is part of that call.
         ObjectCreationExpressionSyntax creation => MatchesAnIgnoredMethod(
-            _triviaRemover.Visit(creation.Type) + ".ctor", options),
+                                                       _triviaRemover.Visit(creation.Type) + ".ctor", options)
+                                                   || (canGoUp && IsPartOfIgnoredMethodCall(creation.Parent, options)),
 
-        ImplicitObjectCreationExpressionSyntax creation => creation.FirstAncestorOrSelf<VariableDeclarationSyntax>() != null
-            && MatchesAnIgnoredMethod(
-                        _triviaRemover.Visit(creation.FirstAncestorOrSelf<VariableDeclarationSyntax>().Type) + ".ctor", options),
+        ImplicitObjectCreationExpressionSyntax creation => (creation.FirstAncestorOrSelf<VariableDeclarationSyntax>() != null
+                                                               && MatchesAnIgnoredMethod(
+                                                                   _triviaRemover.Visit(creation.FirstAncestorOrSelf<VariableDeclarationSyntax>().Type) + ".ctor", options))
+                                                           || (canGoUp && IsPartOfIgnoredMethodCall(creation.Parent, options)),
 
         ConditionalAccessExpressionSyntax conditional => IsPartOfIgnoredMethodCall(conditional.WhenNotNull, options,
             false),
@@ -60,7 +63,9 @@ public sealed class IgnoredMethodMutantFilter : IMutantFilter
             options, false),
 
         AssignmentExpressionSyntax assignmentExpression => IsPartOfIgnoredMethodCall(assignmentExpression.Right,
-            options, false),
+                                                                options, false)
+                                                            || (canGoUp && assignmentExpression.Parent is InitializerExpressionSyntax
+                                                                && IsPartOfIgnoredMethodCall(assignmentExpression.Parent, options)),
 
         AwaitExpressionSyntax awaitExpression => IsPartOfIgnoredMethodCall(awaitExpression.Expression, options,
             false),

@@ -36,6 +36,13 @@ public class IgnoredMethodMutantFilterTests : TestBase
     [DataRow("SomeMethod(true).IgnoredMethod(false);", "true", true)]
     [DataRow("IgnoredMethod(x==> SomeCall(param));", "param", true)]
     [DataRow("IgnoredMethod(x==1 ? true : false);", "false", true)]
+    [DataRow("IgnoredMethod(\"text\", new Dictionary<string, object> { [\"key\"] = a ?? b });", "a ?? b", true)]
+    [DataRow("IgnoredMethod(\"text\", new Dictionary<string, object> { [\"key\"] = a ?? b });", "\"key\"", true)]
+    [DataRow("IgnoredMethod(new Options { Enabled = x == 1 });", "x == 1", true)]
+    [DataRow("IgnoredMethod(new Wrapper(x == 1));", "x == 1", true)]
+    [DataRow("IgnoredMethod(new(x == 1));", "x == 1", true)]
+    [DataRow("OtherMethod(new Wrapper(x == 1));", "x == 1", false)]
+    [DataRow("var w = new Wrapper(x == 1);", "x == 1", false)]
     public void ShouldFilterDocumentedCases(string methodCall, string anchor, bool shouldSkipMutant)
     {
         // Arrange
