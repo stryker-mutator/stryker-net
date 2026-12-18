@@ -207,7 +207,8 @@ public class GitInfoProviderTests : TestBase
             SinceTarget = criteria
         };
         var repositoryMock = new Mock<IRepository>(MockBehavior.Strict);
-        var branchCollectionMock = BuildBranchCollectionMock("refs/heads/master", "refs/heads/feature_2", "refs/heads/feature");
+        var branchCollectionMock = BuildBranchCollectionMock("refs/heads/master", "refs/heads/feature"
+            , "refs/remotes/origin/feature", "refs/heads/feature_1");
 
         repositoryMock
             .SetupGet(x => x.Branches)
@@ -308,6 +309,93 @@ public class GitInfoProviderTests : TestBase
         // Assert
         result.ShouldNotBeNull();
         repositoryMock.Verify(x => x.Lookup(It.Is<ObjectId>(x => x.Sha == sha)), Times.Once);
+    }
+
+    [TestMethod]
+    public void LooksUpCommitWhenGitSourceIsSevenCharacters()
+    {
+        // Arrange
+        var sha = "5a6940131b31f6958007ecbc0c51cbc35177f4e0";
+        var options = new StrykerOptions()
+        {
+            Since = true,
+            SinceTarget = sha[..7]
+        };
+        var commitMock = new Mock<Commit>();
+        var repositoryMock = new Mock<IRepository>();
+        var branchCollectionMock = new Mock<BranchCollection>();
+
+        branchCollectionMock
+            .Setup(x => x.GetEnumerator()).Returns(
+                ((IEnumerable<Branch>)new List<Branch>()).GetEnumerator());
+
+        var tagCollectionMock = new Mock<TagCollection>();
+
+        tagCollectionMock
+            .Setup(x => x.GetEnumerator()).Returns(
+                ((IEnumerable<Tag>)new List<Tag>()).GetEnumerator());
+        commitMock.SetupGet(x => x.Sha).Returns(sha);
+        repositoryMock.SetupGet(x => x.Branches).Returns(branchCollectionMock.Object);
+        repositoryMock.SetupGet(x => x.Tags).Returns(tagCollectionMock.Object);
+        repositoryMock.Setup(x => x.Lookup(It.IsAny<ObjectId>())).Returns(commitMock.Object);
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator())
+            .Returns(((IEnumerable<Commit>)new List<Commit>{commitMock.Object}).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
+        var target = new GitInfoProvider(options, repositoryMock.Object);
+
+        // Act
+        var result = target.DetermineCommit();
+
+        // Assert
+        result.Sha.ShouldBe(sha);
+        repositoryMock.Verify(x => x.Lookup(It.Is<ObjectId>(x => x.Sha == sha)), Times.Never);
+    }
+
+    [TestMethod]
+    public void ThrowsWhenGitSourceIsSortShaWithDuplicates()
+    {
+        // Arrange
+        var sha = "5a6940131b31f6958007ecbc0c51cbc35177f4e0";
+        var sha1 = "5a6940131b31f6958007ecbc0c51cbc35177f4e2";
+        var options = new StrykerOptions()
+        {
+            Since = true,
+            SinceTarget = sha[..7]
+        };
+        var commitMock = new Mock<Commit>();
+        commitMock.SetupGet(x => x.Sha).Returns(sha);
+        var commitMock1 = new Mock<Commit>();
+        commitMock1.SetupGet(x => x.Sha).Returns(sha1);
+        var repositoryMock = new Mock<IRepository>();
+        var branchCollectionMock = new Mock<BranchCollection>();
+
+        branchCollectionMock
+            .Setup(x => x.GetEnumerator()).Returns(
+                ((IEnumerable<Branch>)new List<Branch>()).GetEnumerator());
+
+        var tagCollectionMock = new Mock<TagCollection>();
+
+        tagCollectionMock
+            .Setup(x => x.GetEnumerator()).Returns(
+                ((IEnumerable<Tag>)new List<Tag>()).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Branches).Returns(branchCollectionMock.Object);
+        repositoryMock.SetupGet(x => x.Tags).Returns(tagCollectionMock.Object);
+        repositoryMock.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+        var commitLog = new Mock<IQueryableCommitLog>();
+        commitLog.Setup(x => x.GetEnumerator())
+            .Returns(((IEnumerable<Commit>)new List<Commit>{commitMock.Object, commitMock1.Object}).GetEnumerator());
+        repositoryMock.SetupGet(x => x.Commits).Returns(commitLog.Object);
+
+        var target = new GitInfoProvider(options, repositoryMock.Object);
+
+        // Act
+        var result = () => target.DetermineCommit();
+
+        // Assert
+        result.ShouldThrow<InputException>().Message.ShouldContain("Multiple commits found with the provided short SHA");
     }
 
     [TestMethod]

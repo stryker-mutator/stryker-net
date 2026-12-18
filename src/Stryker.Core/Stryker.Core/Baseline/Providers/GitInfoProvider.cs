@@ -142,7 +142,7 @@ public class GitInfoProvider : IGitInfoProvider
                 _logger.LogDebug("Found commit {Commit} for diff target {GitDiffTarget}", candidates[0].Sha, _options.SinceTarget);
                 return candidates[0];
             case > 1:
-                throw new InputException($"Multiple commits found with the given target {_options.SinceTarget}. Please provide a longer identifier.");
+                throw new InputException($"Multiple commits found with the provided short SHA {_options.SinceTarget}. Please provide a longer identifier.");
         }
 
         return null;
@@ -174,7 +174,6 @@ public class GitInfoProvider : IGitInfoProvider
 
         return targetType;
     }
-
 
     /// <summary>
     /// Searches for a branch matching the given target. First it will try to find a branch with the same name, then it will try to find a branch with an upstream or canonical name containing the given target.
@@ -211,11 +210,15 @@ public class GitInfoProvider : IGitInfoProvider
 
                 if (branchParts[i] == branchName[i])
                 {
-                    // we found an exact match, we discard all partial matches so far
-                    foundMatch = true;
-                    matches = new List<(Branch, List<string>)> { (branch, branchParts) };
+                    if (!foundMatch)
+                    {
+                        // this is an exact match and we have not found an exact match yet, we keep it for now
+                        matches.Clear();
+                        foundMatch = true;
+                    }
+                    matches.Add((branch, branchParts));
                 }
-                else if (!foundMatch && branchParts[i].Contains(branchName[i]))
+                else if (branchParts[i].Contains(branchName[i]) && !foundMatch)
                 {
                     // this is a partial match and we have not found an exact match yet, we keep it for now
                     matches.Add((branch, branchParts));
@@ -227,16 +230,23 @@ public class GitInfoProvider : IGitInfoProvider
                     j--; //NOSONAR
                 }
             }
-            // keep looking on relevant branches only, if we found a match, we discard the non matching branches
+            // keep looking on relevant branches only, if we found a match, we discard the non-matching branches
             searchBranches = matches;
         }
-
-        if (searchBranches.Count == 1)
+        // we keep the shortest path
+        var candidates = searchBranches.Select( e => e.b).GroupBy(s=> s.CanonicalName.Count(c=> c == '/')).
+            OrderBy(g => g.Key).First();
+        switch (candidates.Count())
         {
-            _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", searchBranches[0].Item1.CanonicalName, _options.SinceTarget);
-            return searchBranches[0].Item1.Tip;
+            case 0:
+                return null;
+            case 1:
+                _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", candidates.First().CanonicalName, _options.SinceTarget);
+                return candidates.First().Tip;
+            default:
+                throw new InputException($"Multiple branches found with the given target {_options.SinceTarget}: {string.Join(", ",
+                    candidates.Select(c => c.CanonicalName))}. Please provide a longer identifier.");
         }
-        return null;
     }
 
     private static List<(Branch b, List<string>)> GetBranches(List<string> branchName, List<Branch> repositoryBranches)
