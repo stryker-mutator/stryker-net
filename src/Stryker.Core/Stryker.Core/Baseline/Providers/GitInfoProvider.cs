@@ -197,41 +197,7 @@ public class GitInfoProvider : IGitInfoProvider
         // we find the branch with the longest matching prefix with the given target
         for (var i = 0; i < branchName.Count; i++)
         {
-            var matches = new List<(Branch, List<string>)>();
-            var foundMatch = false;
-            for (var j = 0; j < searchBranches.Count; j++)
-            {
-                var (branch, branchParts) = searchBranches[j];
-                if (branchParts.Count <= i)
-                {
-                    // this branch is too short to match, remove it from the search list
-                    continue;
-                }
-
-                if (branchParts[i] == branchName[i])
-                {
-                    if (!foundMatch)
-                    {
-                        // this is an exact match and we have not found an exact match yet, we keep it for now
-                        matches.Clear();
-                        foundMatch = true;
-                    }
-                    matches.Add((branch, branchParts));
-                }
-                else if (branchParts[i].Contains(branchName[i]) && !foundMatch)
-                {
-                    // this is a partial match and we have not found an exact match yet, we keep it for now
-                    matches.Add((branch, branchParts));
-                }
-                else
-                {
-                    // remove the non-matching part, in case it is not significant
-                    branchParts.RemoveAt(0);
-                    j--; //NOSONAR
-                }
-            }
-            // keep looking on relevant branches only, if we found a match, we discard the non-matching branches
-            searchBranches = matches;
+            searchBranches = MatchBranchPart(searchBranches, branchName[i], i);
         }
         if (searchBranches.Count == 0)
         {
@@ -250,6 +216,43 @@ public class GitInfoProvider : IGitInfoProvider
         throw new InputException(
             $"Multiple branches found with the given target {_options.SinceTarget}: {string.Join(", ",
                 candidates.Select(c => c.CanonicalName))}. Please provide a longer identifier.");
+    }
+
+    private static List<(Branch b, List<string>)> MatchBranchPart(
+        List<(Branch b, List<string>)> searchBranches, string targetPart, int index)
+    {
+        var matches = new List<(Branch, List<string>)>();
+        var foundMatch = false;
+        for (var j = 0; j < searchBranches.Count; j++)
+        {
+            var (branch, branchParts) = searchBranches[j];
+            if (branchParts.Count <= index)
+            {
+                continue;
+            }
+            // we favor exact matches
+            if (branchParts[index] == targetPart)
+            {
+                if (!foundMatch)
+                {
+                    matches.Clear();
+                    foundMatch = true;
+                }
+                matches.Add((branch, branchParts));
+            }
+            else if (branchParts[index].StartsWith(targetPart) && !foundMatch)
+            {
+                matches.Add((branch, branchParts));
+            }
+            else
+            {
+                // we remove the-non matching part, assuming it is ok to skip it
+                branchParts.RemoveAt(0);
+                j--; //NOSONAR
+            }
+        }
+
+        return matches;
     }
 
     private static List<(Branch b, List<string>)> GetBranches(List<string> branchName, List<Branch> repositoryBranches)

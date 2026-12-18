@@ -230,6 +230,38 @@ public class GitInfoProviderTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("feature", "refs/heads/feature-extra", "refs/heads/feature", "refs/heads/feature")]
+    [DataRow("feat", "refs/heads/feature", "refs/heads/other", "refs/heads/feature")]
+    [DataRow("feature/login", "refs/heads/team/feature/login", "refs/heads/other/feature/logout", "refs/heads/team/feature/login")]
+    [DataRow("feature", "refs/heads/team/feature", "refs/heads/feature", "refs/heads/feature")]
+    public void ReturnsBestMatchingBranchForPartialPaths(string criteria, string firstBranch, string secondBranch, string expectedBranch)
+    {
+        var options = new StrykerOptions { Since = true, SinceTarget = criteria };
+        var repository = new Mock<IRepository>();
+        repository.SetupGet(x => x.Branches).Returns(BuildBranchCollectionMock(firstBranch, secondBranch).Object);
+        repository.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+
+        var target = new GitInfoProvider(options, repository.Object);
+
+        target.DetermineCommit().Message.ShouldBe(expectedBranch);
+    }
+
+    [TestMethod]
+    public void ThrowsWhenMatchingBranchesHaveEqualShortestPaths()
+    {
+        var options = new StrykerOptions { Since = true, SinceTarget = "feature" };
+        var repository = new Mock<IRepository>();
+        repository.SetupGet(x => x.Branches).Returns(BuildBranchCollectionMock(
+            "refs/heads/alpha/feature", "refs/heads/beta/feature").Object);
+        repository.SetupGet(x => x.Info.WorkingDirectory).Returns("/c/Path/To/Repo");
+
+        var target = new GitInfoProvider(options, repository.Object);
+
+        var exception = Should.Throw<InputException>(() => target.DetermineCommit());
+        exception.Message.ShouldContain("refs/heads/alpha/feature, refs/heads/beta/feature");
+    }
+
+    [TestMethod]
     public void DetermineCommitThrowsStrykerInputException()
     {
         var options = new StrykerOptions
