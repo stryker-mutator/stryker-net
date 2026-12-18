@@ -455,6 +455,17 @@ Both, method names and constructor names support wildcards.
 
 *Note that this only ignores mutation inside the method calls, not the method declaration.*
 
+To ignore only one argument of a call, end the pattern with `[n]`, the zero-based argument index. Mutations
+inside that argument are skipped; the other arguments and the call itself are still mutated.
+
+```json
+"stryker-config": {
+    "ignore-methods": [
+        "*FeatureFlagProvider.GetSync[1]" // GetSync("flag", false): skips `false`, still mutates "flag"
+    ]
+}
+```
+
 ### `output` &lt;`string`&gt;
 
 Default: `null`  

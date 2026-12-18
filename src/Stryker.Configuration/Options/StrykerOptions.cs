@@ -253,6 +253,11 @@ public class StrykerOptions : IStrykerOptions
     public IEnumerable<Regex> IgnoredMethods { get; init; } = [];
 
     /// <summary>
+    /// Method call arguments whose mutations should not be tested: ignore-methods patterns ending in [n].
+    /// </summary>
+    public IEnumerable<IgnoredMethodArgument> IgnoredMethodArguments { get; init; } = [];
+
+    /// <summary>
     /// Mutations that should not be tested.
     /// </summary>
     public IEnumerable<Mutator> ExcludedMutations { get; init; } = [];
