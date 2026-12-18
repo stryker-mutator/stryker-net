@@ -91,6 +91,35 @@ public class TestingPlatformClientTests
         updates.Single().Node.DurationMilliseconds.ShouldBe(expected);
     }
 
+    public static IEnumerable<object?[]> TraitCases =>
+    [
+        [null, false],
+        [new object?[] { new Dictionary<string, object?> { ["Explicit"] = "" } }, true],
+        [new object?[] { new Dictionary<string, object?> { ["Category"] = "Slow" }, new Dictionary<string, object?> { ["Explicit"] = "Needs a real cloud" } }, true],
+        [new object?[] { new Dictionary<string, object?> { ["Category"] = "Explicit" } }, false],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(TraitCases))]
+    public async Task DiscoverTestsAsync_FlagsTestsWithAnExplicitTrait(object?[]? traits, bool expected)
+    {
+        var sourceUpdate = CreateUpdate(executionState: TestNodeStates.Discovered, traits: traits);
+        _mtpClient.Setup(client => client.DiscoverTestsAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => RaiseUpdates(sourceUpdate))
+            .Returns(Task.CompletedTask);
+
+        TestNodeUpdate[]? updates = null;
+        using var client = CreateClient();
+        await client.DiscoverTestsAsync(received =>
+        {
+            updates = received;
+            return Task.CompletedTask;
+        });
+
+        updates.ShouldNotBeNull();
+        updates.Single().Node.IsExplicit.ShouldBe(expected);
+    }
+
     [TestMethod]
     public async Task DiscoverTestsAsync_AwaitsUpdateCallback()
     {
@@ -307,7 +336,8 @@ public class TestingPlatformClientTests
         string? methodName = null,
         object? durationMilliseconds = null,
         string? errorMessage = null,
-        string? errorStackTrace = null)
+        string? errorStackTrace = null,
+        object?[]? traits = null)
     {
         var node = new Dictionary<string, object?>
         {
@@ -325,6 +355,7 @@ public class TestingPlatformClientTests
         AddIfNotNull(node, "time.duration-ms", durationMilliseconds);
         AddIfNotNull(node, "error.message", errorMessage);
         AddIfNotNull(node, "error.stacktrace", errorStackTrace);
+        AddIfNotNull(node, "traits", traits);
 
         return new MtpTestNodeUpdate(node, "parent");
     }

@@ -75,6 +75,15 @@ public class DefaultTestServerConnectionFactoryTests
         probeCalls.ShouldBe(1);
     }
 
+    [TestMethod]
+    public void CreateClientOptions_ShouldNotDeclareAStatefulClient()
+    {
+        var options = DefaultTestServerConnectionFactory.CreateClientOptions(Mock.Of<IMtpClientLogger>());
+
+        options.IsStateful.ShouldBeNull();
+        options.ClientName.ShouldBe("Stryker.NET");
+    }
+
     private static DefaultTestServerConnectionFactory CreateFactory(
         string testCaseFilter,
         Func<string, bool> supportsTestCaseFilter)

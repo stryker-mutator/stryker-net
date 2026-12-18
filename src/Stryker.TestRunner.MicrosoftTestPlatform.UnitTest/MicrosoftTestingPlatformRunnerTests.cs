@@ -1262,6 +1262,153 @@ public class MicrosoftTestingPlatformRunnerTests
         mutant.Object.AssessingTests.IsIncludedIn(capturedRan).ShouldBeTrue();
     }
 
+    private static Mock<IProjectAndTests> ProjectWith(params string[] assemblies)
+    {
+        var project = new Mock<IProjectAndTests>();
+        project.Setup(x => x.GetTestAssemblies()).Returns(assemblies);
+        return project;
+    }
+
+    private static async Task<ITestIdentifiers> RanTestsOfSessionAsync(
+        MicrosoftTestingPlatformRunner runner, IProjectAndTests project, IMutant mutant)
+    {
+        ITestIdentifiers? ran = null;
+        await runner.TestMultipleMutantsAsync(project, null, [mutant], (_, _, executed, _) =>
+        {
+            ran = executed;
+            return true;
+        });
+        ran.ShouldNotBeNull();
+        return ran!;
+    }
+
+    [TestMethod, Timeout(1000)]
+    public async Task ExcludeExplicitTestsNotRunInInitialRun_LetsAnEveryTestMutantBeAssessed_WhenAnExplicitTestNeverRan()
+    {
+        // NUnit [Explicit] under MTP: discovered with an Explicit trait, but neither run nor reported when
+        // requested alongside other tests. The executed count then stays one below the discovered count in
+        // every session, so the ran set never collapsed to EveryTest and a static mutant stayed Pending.
+        const string assembly = "/path/to/tests.dll";
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, assembly, ["t1", "t2", "explicit"], ["explicit"]);
+        using var runner = new ReportingSubsetRunner(
+            _testsByAssembly, _testDescriptions, _testSet, _discoveryLock, new HashSet<string> { "t1", "t2" });
+        var project = ProjectWith(assembly);
+        var staticMutant = MockMutant(1, TestIdentifierList.EveryTest());
+
+        var initialRun = await runner.InitialTestAsync(project.Object);
+        (await RanTestsOfSessionAsync(runner, project.Object, staticMutant.Object)).IsEveryTest.ShouldBeFalse();
+
+        runner.ExcludeExplicitTestsNotRunInInitialRun([assembly], initialRun);
+
+        (await RanTestsOfSessionAsync(runner, project.Object, staticMutant.Object)).IsEveryTest.ShouldBeTrue();
+        runner.GetDiscoveredTests(assembly)!.Select(t => t.Uid).ShouldBe(["t1", "t2"]);
+        _testDescriptions.Keys.ShouldBe(["t1", "t2"], ignoreOrder: true);
+        _testSet.Count.ShouldBe(2);
+    }
+
+    [TestMethod, Timeout(1000)]
+    public async Task ExcludeExplicitTestsNotRunInInitialRun_KeepsATestThatIsNotExplicit_WhenItReportedNoResult()
+    {
+        // A missing result for a test that is not explicit (a dropped result, a test ID that changes between
+        // hosts) is not explained by explicit filtering: the test stays, so the mutant stays visibly Pending.
+        const string assembly = "/path/to/tests.dll";
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, assembly, ["t1", "t2", "silent"]);
+        using var runner = new ReportingSubsetRunner(
+            _testsByAssembly, _testDescriptions, _testSet, _discoveryLock, new HashSet<string> { "t1", "t2" });
+        var project = ProjectWith(assembly);
+        var discoveredBefore = runner.GetDiscoveredTests(assembly);
+
+        var initialRun = await runner.InitialTestAsync(project.Object);
+        runner.ExcludeExplicitTestsNotRunInInitialRun([assembly], initialRun);
+
+        runner.GetDiscoveredTests(assembly).ShouldBeSameAs(discoveredBefore);
+        _testSet.Count.ShouldBe(3);
+        (await RanTestsOfSessionAsync(runner, project.Object, MockMutant(1, TestIdentifierList.EveryTest()).Object))
+            .IsEveryTest.ShouldBeFalse();
+    }
+
+    [TestMethod, Timeout(1000)]
+    public async Task ExcludeExplicitTestsNotRunInInitialRun_KeepsAnExplicitTestThatRan()
+    {
+        // An explicit test that reported a result was selected on purpose (e.g. by test-case-filter): keep it.
+        const string assembly = "/path/to/tests.dll";
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, assembly, ["t1", "explicit", "other-explicit"], ["explicit", "other-explicit"]);
+        using var runner = new ReportingSubsetRunner(
+            _testsByAssembly, _testDescriptions, _testSet, _discoveryLock, new HashSet<string> { "t1", "explicit" });
+        var project = ProjectWith(assembly);
+
+        var initialRun = await runner.InitialTestAsync(project.Object);
+        runner.ExcludeExplicitTestsNotRunInInitialRun([assembly], initialRun);
+
+        runner.GetDiscoveredTests(assembly)!.Select(t => t.Uid).ShouldBe(["t1", "explicit"]);
+        _testSet.Count.ShouldBe(2);
+    }
+
+    [TestMethod, Timeout(1000)]
+    public async Task ExcludeExplicitTestsNotRunInInitialRun_KeepsEveryTest_WhenEveryDiscoveredTestRan()
+    {
+        const string assembly = "/path/to/tests.dll";
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, assembly, ["t1", "t2"]);
+        using var runner = new ReportingSubsetRunner(
+            _testsByAssembly, _testDescriptions, _testSet, _discoveryLock, new HashSet<string> { "t1", "t2" });
+        var project = ProjectWith(assembly);
+        var discoveredBefore = runner.GetDiscoveredTests(assembly);
+
+        var initialRun = await runner.InitialTestAsync(project.Object);
+        initialRun.ExecutedTests.IsEveryTest.ShouldBeTrue();
+        runner.ExcludeExplicitTestsNotRunInInitialRun([assembly], initialRun);
+
+        runner.GetDiscoveredTests(assembly).ShouldBeSameAs(discoveredBefore);
+        _testSet.Count.ShouldBe(2);
+        (await RanTestsOfSessionAsync(runner, project.Object, MockMutant(1, TestIdentifierList.EveryTest()).Object))
+            .IsEveryTest.ShouldBeTrue();
+    }
+
+    [TestMethod, Timeout(1000)]
+    public async Task ExcludeExplicitTestsNotRunInInitialRun_SpansAssemblies_AndKeepsFilteredSessionsExact()
+    {
+        // The explicit test sits in the second assembly only. A covered mutant's session runs a subset of
+        // the tests (the uid filter), so its ran set must stay the exact list of what ran, not EveryTest.
+        const string first = "/path/to/first.dll";
+        const string second = "/path/to/second.dll";
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, first, ["a1", "a2"]);
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, second, ["b1", "explicit"], ["explicit"]);
+        using var runner = new ReportingSubsetRunner(
+            _testsByAssembly, _testDescriptions, _testSet, _discoveryLock, new HashSet<string> { "a1", "a2", "b1" });
+        var project = ProjectWith(first, second);
+
+        var initialRun = await runner.InitialTestAsync(project.Object);
+        runner.ExcludeExplicitTestsNotRunInInitialRun([first, second], initialRun);
+
+        runner.GetDiscoveredTests(first)!.Count.ShouldBe(2);
+        runner.GetDiscoveredTests(second)!.Select(t => t.Uid).ShouldBe(["b1"]);
+
+        var coveredMutant = MockMutant(1, new TestIdentifierList(new[] { "a1", "b1" }));
+        var ranForCovered = await RanTestsOfSessionAsync(runner, project.Object, coveredMutant.Object);
+        ranForCovered.IsEveryTest.ShouldBeFalse();
+        ranForCovered.GetIdentifiers().ShouldBe(["a1", "b1"], ignoreOrder: true);
+        coveredMutant.Object.AssessingTests.IsIncludedIn(ranForCovered).ShouldBeTrue();
+
+        (await RanTestsOfSessionAsync(runner, project.Object, MockMutant(2, TestIdentifierList.EveryTest()).Object))
+            .IsEveryTest.ShouldBeTrue();
+    }
+
+    [TestMethod]
+    public void ExcludeExplicitTestsNotRunInInitialRun_KeepsTheTests_WhenTheInitialRunCrashed()
+    {
+        const string assembly = "/path/to/tests.dll";
+        ReportingSubsetRunner.Discover(_testsByAssembly, _testDescriptions, _testSet, assembly, ["t1", "explicit"], ["explicit"]);
+        using var runner = CreateRunner();
+        var crashed = TestRunResult.RuntimeError([], new TestIdentifierList(new[] { "t1" }), TestIdentifierList.NoTest(),
+            TestIdentifierList.NoTest(), "host crashed", [], TimeSpan.Zero);
+
+        runner.ExcludeExplicitTestsNotRunInInitialRun([assembly], crashed);
+        runner.ExcludeExplicitTestsNotRunInInitialRun([assembly], new TestRunResult(false, "could not start"));
+
+        runner.GetDiscoveredTests(assembly)!.Count.ShouldBe(2);
+        _testSet.Count.ShouldBe(2);
+    }
+
     private static TestRunResult BuildResult(ITestIdentifiers executedTests) =>
         new([], executedTests, TestIdentifierList.NoTest(), TestIdentifierList.NoTest(),
             string.Empty, [], TimeSpan.FromMilliseconds(1));
