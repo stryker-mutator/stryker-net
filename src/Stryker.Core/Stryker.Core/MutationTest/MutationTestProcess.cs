@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO.Abstractions;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Stryker.Abstractions;
@@ -38,6 +39,7 @@ public class MutationTestProcess : IMutationTestProcess
     private readonly IMutationTestExecutor _mutationTestExecutor;
     private readonly ICoverageAnalyser _coverageAnalyser;
     private readonly IMutationProcess _mutationProcess;
+    private IReadOnlyDictionary<string, string> _testNames;
 
     public MutationTestProcess(
         IMutationTestExecutor executor,
@@ -90,13 +92,17 @@ public class MutationTestProcess : IMutationTestProcess
         await Parallel.ForEachAsync(mutantGroups, parallelOptions, async (mutants, cancellationToken) =>
         {
             var reportedMutants = new HashSet<IMutant>();
+            var reportedTests = new HashSet<string>(StringComparer.Ordinal);
 
             await _mutationTestExecutor.TestAsync(Input.SourceProjectInfo, mutants,
                 Input.InitialTestRun.TimeoutValueCalculator,
                 (testedMutants, tests, ranTests, outTests) =>
-                    TestUpdateHandler(testedMutants, tests, ranTests, outTests, reportedMutants)).ConfigureAwait(false);
+                {
+                    RecordReportedTests(reportedTests, ranTests, tests, outTests);
+                    return TestUpdateHandler(testedMutants, tests, ranTests, outTests, reportedMutants);
+                }).ConfigureAwait(false);
 
-            OnMutantsTested(mutants, reportedMutants);
+            OnMutantsTested(mutants, reportedMutants, reportedTests);
         }).ConfigureAwait(false);
     }
 
@@ -128,17 +134,44 @@ public class MutationTestProcess : IMutationTestProcess
         return continueTestRun;
     }
 
-    private void OnMutantsTested(IEnumerable<IMutant> mutants, ISet<IMutant> reportedMutants)
+    private static void RecordReportedTests(HashSet<string> reportedTests, params ITestIdentifiers[] testSets)
+    {
+        lock (reportedTests)
+        {
+            foreach (var testSet in testSets.Where(set => set is { IsEveryTest: false }))
+            {
+                reportedTests.UnionWith(testSet.GetIdentifiers());
+            }
+        }
+    }
+
+    private void OnMutantsTested(IEnumerable<IMutant> mutants, ISet<IMutant> reportedMutants, IReadOnlySet<string> reportedTests)
     {
         foreach (var mutant in mutants)
         {
             if (mutant.ResultStatus == MutantStatus.Pending)
             {
-                _logger.LogWarning("Mutation {Id} was not fully tested.", mutant.Id);
+                ExplainPendingMutant(mutant, reportedTests);
             }
 
             OnMutantTested(mutant, reportedMutants);
         }
+    }
+
+    private void ExplainPendingMutant(IMutant mutant, IReadOnlySet<string> reportedTests)
+    {
+        var testNames = LazyInitializer.EnsureInitialized(ref _testNames,
+            () => PendingMutantDiagnostics.BuildTestNames(Input.InitialTestRun?.Result?.TestDescriptions ?? []));
+        var diagnosis = PendingMutantDiagnostics.Diagnose(mutant, reportedTests, testNames, testNames.Keys);
+        mutant.ResultStatusReason = diagnosis.Reason;
+
+        var filterNote = string.IsNullOrWhiteSpace(_options.TestCaseFilter)
+            ? string.Empty
+            : $" A test-case filter is active ({_options.TestCaseFilter}).";
+        _logger.LogWarning(
+            "Mutation {Id} was not fully tested: {MissingCount} of its tests reported no result, e.g. {MissingTests}.{FilterNote} " +
+            "A test discovered but never run (such as an explicit test) or a theory whose data is not deterministic (its tests get new ids on every test host) can cause this.",
+            mutant.Id, diagnosis.MissingCount, string.Join(", ", diagnosis.FirstMissingTests), filterNote);
     }
 
     private void OnMutantTested(IMutant mutant, ISet<IMutant> reportedMutants)
