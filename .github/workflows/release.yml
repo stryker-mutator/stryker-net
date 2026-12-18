@@ -37,7 +37,6 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
-      pr_branch: ${{ steps.override.outputs.pr_branch || fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
     steps:
       # Release pull requests opened with GITHUB_TOKEN do not trigger the other
       # workflows (unit tests, integration tests and the PR linter). Opening
@@ -80,54 +79,10 @@ jobs:
           skip-github-release: ${{ github.event_name == 'workflow_dispatch' }}
           # Merged release pull request: create the tag and GitHub release only.
           skip-github-pull-request: ${{ github.event_name == 'push' }}
-
-  refresh-lockfiles:
-    name: Refresh lock files on release PR
-    needs: release-please
-    # Bumping VersionPrefix changes the version constraints of internal project
-    # references, and CI restores in locked mode, so the committed lock files
-    # must be regenerated on the release PR branch.
-    if: needs.release-please.outputs.pr_branch != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      # Pushing with the App token (not GITHUB_TOKEN) makes the push trigger the PR checks.
-      - name: Create GitHub App token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
-        id: app-token
-        with:
-          client-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.release-please.outputs.pr_branch }}
-          token: ${{ steps.app-token.outputs.token }}
-      - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
-        with:
-          dotnet-version: |
-            8.x
-            10.x
-      - name: Regenerate lock files
-        run: |
-          for dir in src integrationtest/Validation integrationtest/TargetProjects/NetCore; do
-            (cd "$dir" && dotnet restore --force-evaluate)
-          done
-      - name: Commit and push lock files
-        env:
-          BRANCH: ${{ needs.release-please.outputs.pr_branch }}
-        run: |
-          git add -u -- '*packages.lock.json'
-          if git diff --cached --quiet; then
-            echo "Lock files are up to date."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(release): refresh package lock files"
-          git push origin "HEAD:$BRANCH"
+      - name: Report when there is nothing to release
+        if: github.event_name == 'workflow_dispatch' && steps.override.outcome == 'skipped' && steps.release.outputs.prs_created != 'true'
+        run: >-
+          echo "::notice title=Nothing to release::No release pull request was created: there are no releasable commits (feat, fix, or a breaking change) on ${GITHUB_REF_NAME} since the last release."
 
   build:
     name: Build NuGet packages

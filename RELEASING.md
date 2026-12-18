@@ -17,9 +17,28 @@ It may take about 15 minutes for the new packages to show up on NuGet.org and in
 
 ## Choosing the version
 
-The version is autodetected from conventional commits since the last release: `fix:` gives a patch bump, `feat:` a minor bump, and `!` or `BREAKING CHANGE:` a major bump.
+### Autodetected version
 
-To use a specific version instead, run the workflow with the `version` input, for example `6.0.0` for a major release or `5.3.0-rc.1` for a prerelease. The release pull request is regenerated with that exact version, and merging it releases exactly that version.
+By default the version is derived from the [conventional commits](https://www.conventionalcommits.org/) on `master` since the last release tag. Pull requests are squash merged, so the **PR title** is the commit message that counts.
+
+| Commit since the last release | Version bump | Example (from 5.2.0) |
+|---|---|---|
+| `fix:`, `perf:` or `revert:` | patch | 5.2.1 |
+| `feat:` | minor | 5.3.0 |
+| `feat!:`, `fix!:` or any commit with a `BREAKING CHANGE:` footer | major | 6.0.0 |
+| `chore:`, `docs:`, `test:`, `ci:`, `build:`, `style:`, `refactor:` or `deps:` only | no release | no PR is created |
+
+The highest bump among all commits wins. When the last release was a prerelease (for example `5.3.0-rc.1`), a bump keeps the prerelease suffix and raises the patch number (`5.3.1-rc.1`), so use an explicit version when finishing a prerelease series.
+
+### Specific version
+
+To use a specific version instead, run the workflow with the `version` input, for example `6.0.0` for a major release or `5.3.0-rc.1` for a prerelease. The release pull request is opened with that exact version, and merging it releases exactly that version.
+
+The override only applies when there is at least one releasable commit (`fix:`, `feat:` or a breaking change) since the last release. Without one, the run ends with a "Nothing to release" notice and does not create a PR. Add a releasable commit first if you really need a release.
+
+### Nothing to release
+
+A run that finds no releasable commits succeeds without opening a release PR and shows a "Nothing to release" notice on the run summary. This is not an error.
 
 Do **not** edit the release PR by hand: re-running the workflow regenerates it and overwrites manual edits.
 
