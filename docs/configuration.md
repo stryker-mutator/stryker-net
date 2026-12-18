@@ -269,6 +269,7 @@ The levels are:
 | Block statements       | Basic    |
 | Logical Operators      | Basic    |
 | Bitwise Operators      | Basic    |
+| Null coalescing        | Basic    |
 
 Note that no `Complete` mutations currently exists.
 
