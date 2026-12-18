@@ -233,20 +233,23 @@ public class GitInfoProvider : IGitInfoProvider
             // keep looking on relevant branches only, if we found a match, we discard the non-matching branches
             searchBranches = matches;
         }
+        if (searchBranches.Count == 0)
+        {
+            return null;
+        }
         // we keep the shortest path
         var candidates = searchBranches.Select( e => e.b).GroupBy(s=> s.CanonicalName.Count(c=> c == '/')).
             OrderBy(g => g.Key).First();
-        switch (candidates.Count())
+        if (candidates.Count() == 1)
         {
-            case 0:
-                return null;
-            case 1:
-                _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", candidates.First().CanonicalName, _options.SinceTarget);
-                return candidates.First().Tip;
-            default:
-                throw new InputException($"Multiple branches found with the given target {_options.SinceTarget}: {string.Join(", ",
-                    candidates.Select(c => c.CanonicalName))}. Please provide a longer identifier.");
+            _logger.LogDebug("Found branch {Branch} for diff target {GitDiffTarget}", candidates.First().CanonicalName,
+                _options.SinceTarget);
+            return candidates.First().Tip;
         }
+
+        throw new InputException(
+            $"Multiple branches found with the given target {_options.SinceTarget}: {string.Join(", ",
+                candidates.Select(c => c.CanonicalName))}. Please provide a longer identifier.");
     }
 
     private static List<(Branch b, List<string>)> GetBranches(List<string> branchName, List<Branch> repositoryBranches)
