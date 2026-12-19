@@ -768,7 +768,7 @@ public class MicrosoftTestingPlatformRunnerTests
     private static Func<TestNode, bool>? InvokeBuildTestUidFilter(IReadOnlyList<IMutant>? mutants) =>
         MicrosoftTestingPlatformRunner.BuildTestUidFilter(mutants);
 
-    private static Mock<IMutant> MockMutant(int id, ITestIdentifiers assessingTests)
+    private static Mock<IMutant> MockMutant(int id, ITestIdentifierSet assessingTests)
     {
         var mutant = new Mock<IMutant>();
         mutant.Setup(x => x.Id).Returns(id);
@@ -846,6 +846,47 @@ public class MicrosoftTestingPlatformRunnerTests
 
     private static TestNodeUpdate Update(string uid, string state) =>
         new(new TestNode(uid, uid, "test", state), ParentUid: "root");
+
+    [TestMethod, Timeout(1000)]
+    public void BuildTestRunResult_UsesEachTestDurationForItsTimeout()
+    {
+        var slow = new TestNode("slow", "slow", "test", TestNodeStates.Passed, DurationMilliseconds: 31_000);
+        var fast = new TestNode("fast", "fast", "test", TestNodeStates.Passed, DurationMilliseconds: 1);
+        _testDescriptions[slow.Uid] = new MtpTestDescription(slow);
+        _testDescriptions[fast.Uid] = new MtpTestDescription(fast);
+        using var runner = CreateRunner();
+
+        runner.BuildTestRunResult(
+            [new TestNodeUpdate(slow, "root"), new TestNodeUpdate(fast, "root")],
+            totalDiscoveredTests: 2,
+            duration: TimeSpan.FromSeconds(32));
+
+        _testDescriptions[slow.Uid].InitialRunTime.ShouldBe(TimeSpan.FromSeconds(31));
+        _testDescriptions[fast.Uid].InitialRunTime.ShouldBe(TimeSpan.FromMilliseconds(1));
+        runner.CalculateSingleTestTimeout(slow).ShouldBe(TimeSpan.FromSeconds(46.5));
+    }
+
+    [TestMethod, Timeout(1000)]
+    [DataRow(null, 500d)]
+    [DataRow(-1d, 500d)]
+    [DataRow(double.NaN, 500d)]
+    [DataRow(double.PositiveInfinity, 500d)]
+    [DataRow(0d, 0d)]
+    public void BuildTestRunResult_FallsBackToTheAverage_WhenTheReportedDurationIsMissingOrInvalid(double? reported, double expectedMilliseconds)
+    {
+        var test = new TestNode("test", "test", "test", TestNodeStates.Passed, DurationMilliseconds: reported);
+        var other = new TestNode("other", "other", "test", TestNodeStates.Passed);
+        _testDescriptions[test.Uid] = new MtpTestDescription(test);
+        _testDescriptions[other.Uid] = new MtpTestDescription(other);
+        using var runner = CreateRunner();
+
+        runner.BuildTestRunResult(
+            [new TestNodeUpdate(test, "root"), new TestNodeUpdate(other, "root")],
+            totalDiscoveredTests: 2,
+            duration: TimeSpan.FromSeconds(1));
+
+        _testDescriptions[test.Uid].InitialRunTime.ShouldBe(TimeSpan.FromMilliseconds(expectedMilliseconds));
+    }
 
     [TestMethod, Timeout(1000)]
     public void BuildTestRunResult_FailedState_IsReportedAsFailing()
@@ -1046,6 +1087,45 @@ public class MicrosoftTestingPlatformRunnerTests
         result.ResultMessage.ShouldContain("timed-out");
         result.ResultMessage.ShouldContain("cancelled");
         result.ResultMessage.ShouldNotContain("passed");
+    }
+
+    [TestMethod, Timeout(1000)]
+    public void BuildTestRunResult_ErrorMessages_IncludeTheFailureMessageAndStackTrace()
+    {
+        using var runner = CreateRunner();
+        var failed = new TestNode(
+            "failed",
+            "MyTest",
+            "test",
+            TestNodeStates.Failed,
+            ErrorMessage: "Expected 1 but was 2",
+            ErrorStackTrace: "   at Tests.MyTest() in Tests.cs:line 42");
+
+        var result = runner.BuildTestRunResult(
+            [new TestNodeUpdate(failed, ParentUid: "root")],
+            totalDiscoveredTests: 1,
+            duration: TimeSpan.FromMilliseconds(10));
+
+        result.ResultMessage.ShouldBe(string.Join(
+            Environment.NewLine,
+            "MyTest",
+            "",
+            "State: failed",
+            "Expected 1 but was 2",
+            "   at Tests.MyTest() in Tests.cs:line 42"));
+    }
+
+    [TestMethod, Timeout(1000)]
+    public void BuildTestRunResult_ErrorMessages_WithoutFailureDetails_KeepTheNameAndState()
+    {
+        using var runner = CreateRunner();
+
+        var result = runner.BuildTestRunResult(
+            [Update("failed", TestNodeStates.Failed)],
+            totalDiscoveredTests: 1,
+            duration: TimeSpan.FromMilliseconds(10));
+
+        result.ResultMessage.ShouldBe($"failed{Environment.NewLine}{Environment.NewLine}State: failed");
     }
 
     [TestMethod, Timeout(1000)]

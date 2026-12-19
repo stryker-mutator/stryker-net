@@ -52,6 +52,10 @@ public class StrykerRunner : IStrykerRunner
         stopwatch.Start();
 
         var options = inputs.ValidateAll();
+        if (options.DiagMode)
+        {
+            _logger.LogInformation("** Diagnostic mode enabled. **");
+        }
         _logger.LogDebug("Stryker started with options: {@Options}", options);
 
         var reporters = _reporterFactory.Create(options);
@@ -141,9 +145,9 @@ public class StrykerRunner : IStrykerRunner
             _logger.LogCritical("Compilation failed: {Message}.", ex.Message);
             if (!options.DiagMode)
             {
-                _logger.LogCritical("Run with --diag to get more diagnotic information.");
+                _logger.LogCritical("Run with --diag to get more diagnostic information.");
             }
-            return new StrykerRunResult(options, 0);
+            return new StrykerRunResult(options, -1);
         }
         catch (Exception ex) when (ex is not InputException && ex is not CompilationException)
         // let the exception be caught by the debugger when in debug
