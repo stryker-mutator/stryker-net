@@ -688,4 +688,77 @@ public class GitDiffProviderTests : TestBase
         res.ChangedTestFiles.Count().ShouldBe(1);
         res.ChangedSourceFiles.Count().ShouldBe(4);
     }
+
+    [TestMethod]
+    [DataRow("Tests1/Tests1.csproj", "Tests2/Tests2.csproj", DisplayName = "Both test projects given as project files")]
+    [DataRow("Tests1/Tests1.csproj", "Tests2", DisplayName = "One project file and one folder")]
+    [DataRow("Tests1/Tests1.fsproj", "Tests2/", DisplayName = "Another project file type and a folder ending in a separator")]
+    public void ScanDiffReturnsListOfFiles_TestProjectsGivenAsProjectFiles_ShouldCorrectlyAssignTestAndSourceFiles(string test1, string test2)
+    {
+        // Arrange
+        const string testsRoot = "/c/Users/JohnDoe/Project/Tests/";
+        var options = new StrykerOptions()
+        {
+            ProjectPath = FilePathUtils.NormalizePathSeparators("/c/Users/JohnDoe/Project/Source"),
+            TestProjects = new[]
+            {
+                FilePathUtils.NormalizePathSeparators(testsRoot + test1),
+                FilePathUtils.NormalizePathSeparators(testsRoot + test2)
+            },
+            SinceTarget = "d670460b4b4aece5915caf5c68d12f560a9fe3e4",
+        };
+        var changedFiles = new[]
+        {
+            "file.cs",
+            "/c/Users/JohnDoe/Project/Source/Category/Source1.cs",
+            // A sibling folder whose name starts with a test project's folder name is not a test folder
+            "/c/Users/JohnDoe/Project/Tests/Tests1.Other/Test.cs",
+            "/c/Users/JohnDoe/Project/Tests/Tests1/Test.cs",
+            "/c/Users/JohnDoe/Project/Tests/Tests2/CategoryA/Test2.cs"
+        };
+        var target = new GitDiffProvider(options, null, GitInfoWithChangedFiles(changedFiles));
+
+        // Act
+        var res = target.ScanDiff();
+
+        // Assert
+        res.ChangedTestFiles.ShouldBe(new[]
+        {
+            FilePathUtils.NormalizePathSeparators("/c/Users/JohnDoe/Project/Tests/Tests1/Test.cs"),
+            FilePathUtils.NormalizePathSeparators("/c/Users/JohnDoe/Project/Tests/Tests2/CategoryA/Test2.cs")
+        }, ignoreOrder: true);
+        res.ChangedSourceFiles.Count().ShouldBe(3);
+    }
+
+    private static IGitInfoProvider GitInfoWithChangedFiles(IEnumerable<string> changedFiles)
+    {
+        var commitMock = new Mock<Commit>(MockBehavior.Loose);
+        commitMock
+            .SetupGet(x => x.Tree)
+            .Returns(new Mock<Tree>(MockBehavior.Loose).Object);
+
+        var patchEntries = changedFiles
+            .Select(path =>
+            {
+                var entry = new Mock<PatchEntryChanges>(MockBehavior.Strict);
+                entry.SetupGet(x => x.Path).Returns(FilePathUtils.NormalizePathSeparators(path));
+                return entry.Object;
+            })
+            .ToList();
+        var patchMock = new Mock<Patch>(MockBehavior.Strict);
+        patchMock
+            .Setup(x => x.GetEnumerator())
+            .Returns(((IEnumerable<PatchEntryChanges>)patchEntries).GetEnumerator());
+
+        var repositoryMock = new Mock<IRepository>(MockBehavior.Loose);
+        repositoryMock
+            .Setup(x => x.Diff.Compare<Patch>(It.IsAny<Tree>(), DiffTargets.WorkingDirectory))
+            .Returns(patchMock.Object);
+
+        var gitInfoMock = new Mock<IGitInfoProvider>();
+        gitInfoMock.Setup(x => x.DetermineCommit()).Returns(commitMock.Object);
+        gitInfoMock.SetupGet(x => x.Repository).Returns(repositoryMock.Object);
+        gitInfoMock.SetupGet(x => x.RepositoryPath).Returns("/c/Path/To/Repo");
+        return gitInfoMock.Object;
+    }
 }
