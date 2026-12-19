@@ -47,9 +47,7 @@ public class GitDiffProvider : IDiffProvider
         }
 
         var testPaths = testProjects
-            .Select(testProject => testProject.EndsWith(Path.DirectorySeparatorChar)
-                    ? testProject
-                    : testProject + Path.DirectorySeparatorChar)
+            .Select(ToTestProjectFolder)
             .ToArray();
 
         foreach (var patchChanges in repository.Diff.Compare<Patch>(commit.Tree, DiffTargets.WorkingDirectory))
@@ -69,6 +67,28 @@ public class GitDiffProvider : IDiffProvider
 
         return diffResult;
     }
+
+    /// <summary>
+    /// Returns the folder whose files belong to a test project, ending in a directory separator.
+    /// </summary>
+    /// <remarks>
+    /// A test project can be given as its project file (the documented form, and the only form
+    /// the input validation accepts) or as its folder. Changed files are matched by folder prefix,
+    /// so a project file is reduced to the folder that holds it; without this, no changed file
+    /// would ever be recognised as a test file.
+    /// </remarks>
+    private static string ToTestProjectFolder(string testProject)
+    {
+        var folder = IsProjectFile(testProject) ? Path.GetDirectoryName(testProject) : testProject;
+        folder = FilePathUtils.NormalizePathSeparators(folder);
+
+        return folder.EndsWith(Path.DirectorySeparatorChar)
+            ? folder
+            : folder + Path.DirectorySeparatorChar;
+    }
+
+    private static bool IsProjectFile(string path) =>
+        Path.GetExtension(path).EndsWith("proj", System.StringComparison.OrdinalIgnoreCase);
 
     private void RemoveFilteredOutFiles(DiffResult diffResult)
     {
