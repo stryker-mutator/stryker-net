@@ -47,6 +47,28 @@ Whole files can be ignored using the [mutate](./configuration.md#mutate-glob) op
 
 Or on command line: `-m "!**/*.Generated.cs"`
 
+## ExcludeFromCodeCoverage attribute
+
+Mutants inside a class or member marked with `[ExcludeFromCodeCoverage]` are ignored.
+
+For a `partial` class, only the part that has the attribute is excluded. Mutants in the other parts of the same class are still tested. C# does not allow the attribute to be repeated on another part, so add a [Stryker comment](#stryker-comments) above the other parts instead.
+
+```csharp
+// SomeClass.Part1.cs
+[ExcludeFromCodeCoverage]
+public partial class SomeClass
+{
+    public int Add(int x, int y) => x + y; // won't be mutated
+}
+
+// SomeClass.Part2.cs
+// Stryker disable once all
+public partial class SomeClass
+{
+    public int Multiply(int x, int y) => x * y; // won't be mutated
+}
+```
+
 ## Stryker comments
 
 ### Overview
