@@ -12,7 +12,7 @@ public class IgnoreMethodsInputTests : TestBase
     public void ShouldHaveHelpText()
     {
         var target = new IgnoreMethodsInput();
-        target.HelpText.ShouldBe(@"Ignore mutations on method parameters. | default: []");
+        target.HelpText.ShouldBe(@"Ignore mutations on method parameters. End a pattern with [n] to ignore only argument n (zero-based) of the call. | default: []");
     }
 
     [TestMethod]
@@ -35,6 +35,17 @@ public class IgnoreMethodsInputTests : TestBase
         result.Count().ShouldBe(2);
         result.First().ToString().ShouldBe(@"^(?:[^.]*\.)*Dispose(<[^>]*>)?$");
         result.Last().ToString().ShouldBe(@"^(?:[^.]*\.)*Test(<[^>]*>)?$");
+    }
+
+    [TestMethod]
+    public void ShouldSplitArgumentPatternsFromMethodPatterns()
+    {
+        var target = new IgnoreMethodsInput { SuppliedInput = new[] { "Dispose", "*FeatureFlagProvider.Get*[1]" } };
+
+        target.Validate().ShouldHaveSingleItem().ToString().ShouldBe(@"^(?:[^.]*\.)*Dispose(<[^>]*>)?$");
+        var argument = target.ValidateArguments().ShouldHaveSingleItem();
+        argument.Index.ShouldBe(1);
+        argument.Method.ToString().ShouldBe(@"^(?:[^.]*\.)*[^.]*FeatureFlagProvider\.Get[^.]*(<[^>]*>)?$");
     }
 
     [TestMethod]
