@@ -25,10 +25,6 @@
           "type": "json",
           "path": "package.json",
           "jsonpath": "$.versionPrefix"
-        },
-        {
-          "type": "generic",
-          "path": "azure-pipelines.yml"
         }
       ]
     }
