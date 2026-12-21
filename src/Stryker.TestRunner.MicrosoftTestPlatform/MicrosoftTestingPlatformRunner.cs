@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using System.Security.Cryptography;
 using System.Text;
@@ -98,16 +97,9 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         WriteMutantIdToFile(-1);
     }
 
-    public Task<bool> DiscoverTestsAsync(string assembly)
-    {
-        return DiscoverTestsInternalAsync(assembly);
-    }
+    public Task<bool> DiscoverTestsAsync(string assembly) => DiscoverTestsInternalAsync(assembly);
 
-    public Task<ITestRunResult> InitialTestAsync(IProjectAndTests project)
-    {
-        var assemblies = project.GetTestAssemblies();
-        return RunAllTestsAsync(assemblies, mutantId: -1, mutants: null, update: null);
-    }
+    public Task<ITestRunResult> InitialTestAsync(IProjectAndTests project) => RunAllTestsAsync(project.GetTestAssemblies(), mutantId: -1, mutants: null, update: null);
 
     public Task<ITestRunResult> TestMultipleMutantsAsync(
         IProjectAndTests project,
@@ -115,8 +107,6 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         IReadOnlyList<IMutant> mutants,
         TestUpdateHandler? update)
     {
-        var assemblies = project.GetTestAssemblies();
-
         // Determine which mutant to activate
         // When testing a single mutant, activate it; otherwise use -1 (no mutation)
         var mutantId = mutants.Count == 1 ? mutants[0].Id : -1;
@@ -124,7 +114,7 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         _logger.LogDebug("{RunnerId}: Testing mutant(s) [{Mutants}] with active mutation ID: {MutantId}",
             RunnerId, string.Join(",", mutants.Select(m => m.Id)), mutantId);
 
-        return RunAllTestsAsync(assemblies, mutantId, mutants, update, timeoutCalc);
+        return RunAllTestsAsync(project.GetTestAssemblies(), mutantId, mutants, update, timeoutCalc);
     }
 
     public async Task ResetServerAsync()

@@ -55,10 +55,9 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
         _logger.LogDebug("All test server processes have been reset");
     }
 
-    private void Initialize()
-    {
+    private void Initialize() =>
         // Create and initialize all runners in parallel to speed up startup time
-        Parallel.For(0, _countOfRunners, (int i, ParallelLoopState _) =>
+        Parallel.For(0, _countOfRunners, (i, _) =>
         {
             var runner = _runnerFactory.CreateRunner(
                 i,
@@ -72,7 +71,6 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
             _allRunners.Add(runner);
             _runnerAvailableHandler.Set();
         });
-    }
 
     public async Task<bool> DiscoverTestsAsync(string assembly)
     {
@@ -124,44 +122,30 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
     {
         _logger.LogInformation("Starting aggregate coverage capture for MTP runner");
 
-        // Enable coverage mode on all runners
-        foreach (var runner in _allRunners)
-        {
-            runner.SetCoverageMode(true);
-        }
-
+        var runner1 = PickAvailableRunner<ITestRunResult>();
         try
         {
+
             // Run all tests with coverage tracking enabled
-            var testResult = RunThisAsync(runner => runner.InitialTestAsync(project)).GetAwaiter().GetResult();
-
-            if (testResult.FailingTests.IsEveryTest)
+            try
             {
-                _logger.LogWarning("Coverage test run failed: {Message}", testResult.ResultMessage);
+                runner1.SetCoverageMode(true);
+                var ret = runner1.InitialTestAsync(project).GetAwaiter().GetResult();
+                if (ret.FailingTests.IsEveryTest)
+                {
+                    _logger.LogWarning("Coverage test run failed: {Message}", ret.ResultMessage);
+                }
             }
-
-            // Reset test processes to trigger coverage file flush (process exit writes coverage)
-            ResetTestProcesses();
+            finally
+            {
+                runner1.ResetServerAsync().GetAwaiter().GetResult();
+            }
 
             // Aggregate coverage data from all runners
-            var allCoveredMutants = new HashSet<int>();
-            var allStaticMutants = new HashSet<int>();
-
-            foreach (var runner in _availableRunners)
-            {
-                var (coveredMutants, staticMutants) = runner.ReadCoverageData();
-                foreach (var mutantId in coveredMutants)
-                {
-                    allCoveredMutants.Add(mutantId);
-                }
-                foreach (var mutantId in staticMutants)
-                {
-                    allStaticMutants.Add(mutantId);
-                }
-            }
+            var (coveredMutants, staticMutants) = runner1.ReadCoverageData();
 
             _logger.LogInformation("Aggregate coverage capture complete: {CoveredCount} mutations covered, {StaticCount} static mutations",
-                allCoveredMutants.Count, allStaticMutants.Count);
+                coveredMutants.Count, staticMutants.Count);
 
             // For cumulative coverage, we return a single coverage result that applies to all tests
             // Each test is assumed to cover all the mutations that were covered during the full test run
@@ -170,17 +154,14 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
                 CoverageRunResult.Create(
                     testDescription.Id,
                     CoverageConfidence.Normal,
-                    allCoveredMutants,
-                    allStaticMutants,
+                    coveredMutants,
+                    staticMutants,
                     []));
         }
         finally
         {
-            // Disable coverage mode on all runners for subsequent mutation testing
-            foreach (var runner in _availableRunners)
-            {
-                runner.SetCoverageMode(false);
-            }
+            runner1.SetCoverageMode(false);
+            ReturnRunner(runner1);
         }
     }
 
@@ -319,31 +300,7 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
 
     private async Task<T> RunThisAsync<T>(Func<MicrosoftTestingPlatformRunner, Task<T>> task)
     {
-        MicrosoftTestingPlatformRunner? runner;
-
-        // Try to get a runner with a timeout to prevent indefinite blocking
-        var attempts = 0;
-        const int maxWaitTimeSeconds = 300; // 5 minutes max wait
-        const int waitIntervalMs = 1000; // Check every second
-        var maxAttempts = maxWaitTimeSeconds * 1000 / waitIntervalMs;
-
-        while (!_availableRunners.TryTake(out runner))
-        {
-            if (!_runnerAvailableHandler.WaitOne(waitIntervalMs))
-            {
-                attempts++;
-                if (attempts >= maxAttempts)
-                {
-                    throw new TimeoutException($"Timed out waiting for an available test runner after {maxWaitTimeSeconds} seconds. Available runners: {_availableRunners.Count}, Total runners: {_countOfRunners}");
-                }
-
-                if (attempts % 30 == 0) // Log every 30 seconds
-                {
-                    _logger.LogWarning("Waiting for available test runner... ({Attempts}s elapsed, {Available}/{Total} runners available)",
-                        attempts, _availableRunners.Count, _countOfRunners);
-                }
-            }
-        }
+        var runner = PickAvailableRunner<T>();
 
         try
         {
@@ -351,9 +308,63 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
         }
         finally
         {
-            _availableRunners.Add(runner);
-            _runnerAvailableHandler.Set();
+            ReturnRunner(runner);
         }
+    }
+
+
+    private async Task<T> RunThisAndResetAsync<T>(Func<MicrosoftTestingPlatformRunner, Task<T>> task)
+    {
+        var runner = PickAvailableRunner<T>();
+
+        try
+        {
+            return await task(runner).ConfigureAwait(false);
+        }
+        finally
+        {
+            runner.ResetServerAsync().GetAwaiter().GetResult();
+            ReturnRunner(runner);
+        }
+    }
+
+    private void ReturnRunner(MicrosoftTestingPlatformRunner runner)
+    {
+        _availableRunners.Add(runner);
+        _runnerAvailableHandler.Set();
+    }
+
+    private MicrosoftTestingPlatformRunner PickAvailableRunner<T>()
+    {
+        MicrosoftTestingPlatformRunner? runner;
+        // Try to get a runner with a timeout to prevent indefinite blocking
+        var attempts = 0;
+        const int maxWaitTimeSeconds = 300; // 5 minutes max wait
+        const int waitIntervalMs = 1000; // Check every second
+        const int logIntervalSeconds = 30; // Log every 30 seconds
+        var maxAttempts = maxWaitTimeSeconds * 1000 / waitIntervalMs;
+
+        while (!_availableRunners.TryTake(out runner))
+        {
+            if (_runnerAvailableHandler.WaitOne(waitIntervalMs))
+            {
+                continue;
+            }
+
+            attempts++;
+            if (attempts >= maxAttempts)
+            {
+                throw new TimeoutException($"Timed out waiting for an available test runner after {maxWaitTimeSeconds} seconds. Available runners: {_availableRunners.Count}, Total runners: {_countOfRunners}");
+            }
+
+            if (attempts % logIntervalSeconds == 0) // Log every 30 seconds
+            {
+                _logger.LogWarning("Waiting for available test runner... ({Attempts}s elapsed, {Total} runners in use)",
+                    attempts, _countOfRunners);
+            }
+        }
+
+        return runner;
     }
 
     public void Dispose()
