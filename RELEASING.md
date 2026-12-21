@@ -46,10 +46,6 @@ Do **not** edit the release PR by hand: re-running the workflow regenerates it a
 
 Azure Pipelines keeps running alongside GitHub Actions during the transition. Do **not** approve the Azure "Production" environment for a version that GitHub Actions already published to NuGet: the Azure push would fail on the duplicate version.
 
-## Deprecated: prepare-release.js
-
-`npm run prepare-release` ([prepare-release.js](prepare-release.js)) is deprecated. It is kept only as an emergency fallback and will be removed after the first successful release-please release, together with its npm devDependencies.
-
 ## Repository setup (one-time, repo admin / NuGet org owner)
 
 - GitHub App "stryker-release-bot" with contents and pull-requests read/write, installed on the repo. Store its ID and private key as the repo secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`.
