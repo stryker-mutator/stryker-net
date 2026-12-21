@@ -14,15 +14,15 @@
       },
       "TUnit": {
         "type": "Direct",
-        "requested": "[1.95.8, )",
-        "resolved": "1.95.8",
-        "contentHash": "T/89+bH/n7JB2Vt+hODVLdXuHZ9lH7rz6LTiC/fom6Ld94R3fG0E7XtQB4oQ1d3hzYuHsztjAIuZnjz1yOM2Mg==",
+        "requested": "[1.95.9, )",
+        "resolved": "1.95.9",
+        "contentHash": "vwdeSyFm0v3Pk2IfrzBIsgwuKJzDEBznFVNM9jLVdrqWMAeh6OFxwMUbgByduGZYdm/0b++303QLnwlqnbJWrQ==",
         "dependencies": {
           "Microsoft.Testing.Extensions.CodeCoverage": "18.12.0",
           "Microsoft.Testing.Extensions.Telemetry": "2.5.3",
           "Microsoft.Testing.Extensions.TrxReport": "2.5.3",
-          "TUnit.Assertions": "1.95.8",
-          "TUnit.Engine": "1.95.8"
+          "TUnit.Assertions": "1.95.9",
+          "TUnit.Engine": "1.95.9"
         }
       },
       "Microsoft.ApplicationInsights": {
@@ -133,23 +133,23 @@
       },
       "TUnit.Assertions": {
         "type": "Transitive",
-        "resolved": "1.95.8",
-        "contentHash": "rpfIYC2Z2xfZqi+6irJWo8+A/x4qrhphwzpa789ENKDoD0eGMUgIG35KNz1acFtGqSZQIMtgUPLGBZoETAULiQ=="
+        "resolved": "1.95.9",
+        "contentHash": "RJzX2RhJXMu+isbNcnl/ZECMhh6DtAPEShnHeLz5nMrdH+YlF1p/1wyvJgjcQ93gXHrwCouM6bfZcbwIJLMD3w=="
       },
       "TUnit.Core": {
         "type": "Transitive",
-        "resolved": "1.95.8",
-        "contentHash": "dILgCBXl1+rqereZ59YeVWL4QsBhmfhYg0/jYLEACnbNGdl9Y/GGlLf44tjkDX4q4LgXGrazw/EBeAr65UVQKg=="
+        "resolved": "1.95.9",
+        "contentHash": "YznLW+8jR5dGs2YgUIOrymHHBy6TBFa6IdTGJ9spacc8cmOhrfDuisUjxdYdc9Vrk3KPxU1s9gOhWi0lbhKAUw=="
       },
       "TUnit.Engine": {
         "type": "Transitive",
-        "resolved": "1.95.8",
-        "contentHash": "dKa4MRFpSkSFHZTbWvRoU+qa+anQQyNiSMgSnUQBRvucOvxNUv4cN0zlch25Xt6Vr+l2L60/Y6Fn3+ivKJAF4A==",
+        "resolved": "1.95.9",
+        "contentHash": "BuuJEbSHzO9vs8kzCYp+SvmGpV338ssO0FWL4YSHuAwSmiJnDH/VWxaG2V3EBg1qWmNLlzF5w6gklY16/yqdBg==",
         "dependencies": {
           "Microsoft.Testing.Extensions.TrxReport.Abstractions": "2.5.3",
           "Microsoft.Testing.Platform": "2.5.3",
           "Microsoft.Testing.Platform.MSBuild": "2.5.3",
-          "TUnit.Core": "1.95.8"
+          "TUnit.Core": "1.95.9"
         }
       },
       "library": {
