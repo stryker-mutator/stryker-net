@@ -65,7 +65,7 @@ jobs:
           RELEASE_AS: ${{ inputs.version }}
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
-          npm install --no-save --no-package-lock release-please@17.13.0
+          npm install --no-save --no-package-lock --ignore-scripts release-please@17.13.0
           node .github/scripts/release-pr-with-override.cjs
       - name: Run release-please
         if: steps.override.outcome == 'skipped'
