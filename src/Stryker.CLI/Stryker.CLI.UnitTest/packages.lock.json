@@ -560,7 +560,7 @@
           "McMaster.Extensions.CommandLineUtils": "[5.1.0, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.16, )",
           "NuGet.Protocol": "[8.0.1, )",
-          "YamlDotNet": "[18.1.1, )",
+          "YamlDotNet": "[18.1.2, )",
           "stryker": "[5.2.0, )"
         }
       },
@@ -973,9 +973,9 @@
       },
       "YamlDotNet": {
         "type": "CentralTransitive",
-        "requested": "[18.1.1, )",
-        "resolved": "18.1.1",
-        "contentHash": "K/mJp2XLo+4WXQqCIQmY1wBg5rUOq/sNcVUqF5jukMswYKVVzOPMVMDTBfTCOvyLIk9CXSVemJBaIMu2aDHQIg=="
+        "requested": "[18.1.2, )",
+        "resolved": "18.1.2",
+        "contentHash": "tICOyA2dfHxfaz1zYUQuos988sMUk/EMjmZ+BR97Y0I6vdjwSdAsIiZM5ev8abxYc+8Sbej1mYCYT2J3sjJ98w=="
       }
     }
   }
