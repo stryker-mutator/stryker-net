@@ -14,6 +14,7 @@
     <File Path="../docs/technical-reference/testing-framework.md" />
     <File Path="../docs/technical-reference/VsTest internal.md" />
     <File Path="../docs/technical-reference/_category_.yml" />
+    <File Path="..\docs\configuration.md" />
     <File Path="..\CONTRIBUTING.md" />
     <File Path="..\Handling Issues.md" />
     <File Path="..\MAINTAINERS.md" />
