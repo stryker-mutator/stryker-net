@@ -88,6 +88,8 @@ public class CsharpMutantOrchestrator : BaseMutantOrchestrator<SyntaxTree, Seman
         new MemberDefinitionOrchestrator<MemberDeclarationSyntax>(),
         new MutateAtStatementLevelOrchestrator<AssignmentExpressionSyntax>(),
         new BlockOrchestrator(),
+        // ensure switch sections can't fall through when a mutation changes their control flow
+        new SwitchSectionOrchestrator(),
         new StatementSpecificOrchestrator<StatementSyntax>(),
         new ExpressionSpecificOrchestrator<ExpressionSyntax>(),
         new SyntaxNodeOrchestrator()

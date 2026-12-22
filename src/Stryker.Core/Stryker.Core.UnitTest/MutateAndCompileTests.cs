@@ -85,4 +85,58 @@ public static class Consumer
 
         rollbackedResult.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
     }
+
+    [TestMethod]
+    [DataRow("", "case (byte)'[':", "default: return 0;")]
+    [DataRow("case (byte)'[': return 0;", "default:", "")]
+    public void MutatedSwitchSectionEndingInLoopShouldCompile(string sectionBefore, string loopLabel, string sectionAfter)
+    {
+        var source = $$"""
+            namespace Lib;
+            public static class ShapeD
+            {
+                public static int Parse(byte[] data, byte b, int pos)
+                {
+                    switch (b)
+                    {
+                        case (byte)'/': return 1;
+                        {{sectionBefore}}
+                        {{loopLabel}}
+                            pos++;
+                            while (true)
+                            {
+                                if (pos >= data.Length) return pos;
+                                if (data[pos] == ']') { pos++; return pos; }
+                                pos++;
+                            }
+                        {{sectionAfter}}
+                    }
+                }
+            }
+            """;
+
+        var parseOptions = new CSharpParseOptions(LanguageVersion.CSharp14);
+        var syntaxTree = CSharpSyntaxTree.ParseText(source, parseOptions);
+        var syntaxTrees = new List<SyntaxTree> { syntaxTree };
+        syntaxTrees.AddRange(_injector.GetHelpersSyntaxTreesToInject(parseOptions));
+        var mutator = new CsharpMutantOrchestrator(new MutantPlacer(_injector), options: new StrykerOptions
+        {
+            MutationLevel = MutationLevel.Complete,
+        });
+        var metadataReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))!.Split(Path.PathSeparator)
+            .Select(l => MetadataReference.CreateFromFile(l));
+        var compilation = CSharpCompilation.Create("TestCompilation",
+            syntaxTrees: syntaxTrees,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            references: metadataReferences
+        );
+        var actualNode = mutator.Mutate(syntaxTree, compilation.GetSemanticModel(syntaxTree));
+
+        mutator.Mutants.ShouldContain(m => m.Mutation.Type == Mutator.Boolean);
+        compilation = compilation.ReplaceSyntaxTree(syntaxTree, actualNode);
+        using var ms = new MemoryStream();
+        var compileResult = compilation.Emit(ms);
+
+        compileResult.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ShouldBeEmpty();
+    }
 }

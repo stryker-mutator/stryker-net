@@ -27,6 +27,7 @@ public class MutantPlacer(CodeInjection injection)
     private static readonly IfInstrumentationEngine IfEngine = new();
     private static readonly ConditionalInstrumentationEngine ConditionalEngine = new();
     private static readonly EndingReturnEngine EndingReturnEngine = new();
+    private static readonly EndingBreakEngine EndingBreakEngine = new();
     private static readonly DefaultInitializationEngine DefaultInitializationEngine = new();
 
     private ExpressionSyntax _binaryExpression;
@@ -72,6 +73,15 @@ public class MutantPlacer(CodeInjection injection)
     /// <remarks>The engine verifies if a return may be useful and does not inject it otherwise. For example, it does nothing if the block is empty, return type is void or if the block already ends with a return or a throw statement.</remarks>
     public static BlockSyntax AddEndingReturn(BlockSyntax block, TypeSyntax propertyType) =>
         EndingReturnEngine.InjectReturn(block, propertyType);
+
+    /// <summary>
+    /// Add a break at the end of the switch section, unless it already ends with a jump statement, and returns the new section.
+    /// </summary>
+    /// <param name="section">section to complete with an ending break</param>
+    /// <returns><paramref name="section"/> with an extra break or not</returns>
+    /// <remarks>This prevents a mutation from making the section fall through (CS0163, CS8070).</remarks>
+    public static SwitchSectionSyntax AddEndingBreak(SwitchSectionSyntax section) =>
+        EndingBreakEngine.InjectBreak(section);
 
     /// <summary>
     /// Adds a static marker so that Stryker can identify mutations used in static context
