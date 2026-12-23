@@ -74,7 +74,10 @@ public sealed class IgnoredMethodMutantFilter : IMutantFilter
             IsPartOfIgnoredMethodCall(s, options, false)),
 
         ConstructorInitializerSyntax constructorInitializer => MatchesAnIgnoredMethod(
-            _triviaRemover.Visit(constructorInitializer) + ".ctor", options),
+            GetInitializedTypeName(constructorInitializer) + ".ctor", options),
+
+        PrimaryConstructorBaseTypeSyntax primaryConstructorBase => MatchesAnIgnoredMethod(
+            _triviaRemover.Visit(primaryConstructorBase.Type) + ".ctor", options),
 
         MemberDeclarationSyntax => false,
 
@@ -82,6 +85,16 @@ public sealed class IgnoredMethodMutantFilter : IMutantFilter
         { Parent: not null } => canGoUp && IsPartOfIgnoredMethodCall(syntaxNode.Parent, options),
         _ => false,
     };
+
+    private string GetInitializedTypeName(ConstructorInitializerSyntax constructorInitializer)
+    {
+        var declaringType = constructorInitializer.FirstAncestorOrSelf<TypeDeclarationSyntax>();
+
+        // There is no semantic model here, so a base class declared only in another partial declaration is not found.
+        return constructorInitializer.IsKind(SyntaxKind.ThisConstructorInitializer)
+            ? declaringType?.Identifier.ValueText + _triviaRemover.Visit(declaringType?.TypeParameterList)
+            : _triviaRemover.Visit(declaringType?.BaseList?.Types.FirstOrDefault()?.Type)?.ToString();
+    }
 
     private static bool MatchesAnIgnoredMethod(string expressionString, IStrykerOptions options) => options.IgnoredMethods.Any(r => r.IsMatch(expressionString));
 
