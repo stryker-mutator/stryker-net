@@ -48,4 +48,7 @@ public sealed record TestNode
 
     [property: JsonPropertyName("error.stacktrace")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? ErrorStackTrace = null);
+    string? ErrorStackTrace = null,
+
+    [property: JsonIgnore]
+    bool IsExplicit = false);
