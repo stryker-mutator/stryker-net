@@ -22,6 +22,8 @@ using Stryker.Core.ProjectComponents;
 using Stryker.Core.ProjectComponents.Csharp;
 using Stryker.Core.ProjectComponents.SourceProjects;
 using Stryker.Core.ProjectComponents.TestProjects;
+using Stryker.TestRunner.Results;
+using Stryker.TestRunner.Tests;
 
 namespace Stryker.Core.UnitTest.MutationTest;
 
@@ -429,6 +431,37 @@ public class MutationTestProcessTests : TestBase
         await target.TestAsync(Input.SourceProjectInfo.ProjectContents.Mutants);
         // first mutant should be killed by test 2
         TestScenario.GetMutantStatus(1).ShouldBe(MutantStatus.Killed);
+    }
+
+    [TestMethod]
+    public async Task ShouldExplainWhyAMutantStaysPending_WhenSomeOfItsTestsReportNoResult()
+    {
+        var mutant = new Mutant { Id = 1, ResultStatus = MutantStatus.Pending, AssessingTests = new TestIdentifierList("uid-1", "uid-2") };
+        var description = new Mock<IFrameworkTestDescription>();
+        description.SetupGet(d => d.Id).Returns("uid-2");
+        description.SetupGet(d => d.Description).Returns(new TestDescription("uid-2", "Tests.Theory(row)", "file.cs"));
+        Input.InitialTestRun = new InitialTestRun(
+            new TestRunResult([description.Object], TestIdentifierList.EveryTest(), TestIdentifierList.NoTest(), TestIdentifierList.NoTest(), string.Empty, [], System.TimeSpan.Zero),
+            new TimeoutValueCalculator(500));
+
+        var executor = new Mock<IMutationTestExecutor>();
+        executor.Setup(x => x.TestAsync(It.IsAny<IProjectAndTests>(), It.IsAny<IList<IMutant>>(), It.IsAny<ITimeoutValueCalculator>(), It.IsAny<ITestRunner.TestUpdateHandler>()))
+            .Returns((IProjectAndTests _, IList<IMutant> mutants, ITimeoutValueCalculator _, ITestRunner.TestUpdateHandler update) =>
+            {
+                update(mutants.ToList(), TestIdentifierList.NoTest(), new TestIdentifierList("uid-1"), TestIdentifierList.NoTest());
+                return Task.CompletedTask;
+            });
+        var logger = new Mock<ILogger<MutationTestProcess>>();
+        var target = new MutationTestProcess(executor.Object, Mock.Of<ICoverageAnalyser>(), Mock.Of<IMutationProcess>(), logger.Object);
+        target.Initialize(Input, new StrykerOptions { Concurrency = 1, TestCaseFilter = "Category=Unit" }, null);
+
+        await target.TestAsync([mutant]);
+
+        mutant.ResultStatus.ShouldBe(MutantStatus.Pending);
+        mutant.ResultStatusReason.ShouldBe("1 of its tests reported no result: Tests.Theory(row)");
+        logger.Verify(l => l.Log(LogLevel.Warning, It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((state, _) => state.ToString().Contains("Tests.Theory(row)") && state.ToString().Contains("Category=Unit")),
+            null, It.IsAny<System.Func<It.IsAnyType, System.Exception, string>>()), Times.Once);
     }
 
     [TestMethod]
