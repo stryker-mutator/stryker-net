@@ -1,0 +1,12 @@
+# Release-related files are owned by the Stryker.NET maintainers team.
+# Together with the ruleset on master (1 approval, code owner review, stale
+# approvals dismissed, approval of the most recent push by someone other than
+# the pusher), this ensures that only maintainers can approve and merge a
+# release PR, and that the approver is not the person who pushed last.
+/CHANGELOG.md @stryker-mutator/stryker-net-admins
+/package.json @stryker-mutator/stryker-net-admins
+/src/Directory.Build.props @stryker-mutator/stryker-net-admins
+/release-please-config.json @stryker-mutator/stryker-net-admins
+/.release-please-manifest.json @stryker-mutator/stryker-net-admins
+/.github/workflows/release.yml @stryker-mutator/stryker-net-admins
+/.github/CODEOWNERS @stryker-mutator/stryker-net-admins

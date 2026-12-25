@@ -9,7 +9,7 @@ For historical release notes prior to the consolidated changelog, see the packag
 
 <!-- changelog -->
 
-# [5.2.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@5.1.0...dotnet-stryker@5.2.0) (2026-11-29)
+## [5.2.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@5.1.0...dotnet-stryker@5.2.0) (2026-11-29)
 
 
 ### Bug Fixes
@@ -32,7 +32,7 @@ For historical release notes prior to the consolidated changelog, see the packag
 
 * **analyzer:** support compiler features with explicit value ([#4013](https://github.com/stryker-mutator/stryker-net/issues/4013)) ([ab2a17d](https://github.com/stryker-mutator/stryker-net/commit/ab2a17d258277cb3edd3deff7a921dac6302d9cc))
 
-# [5.1.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@5.0.0...dotnet-stryker@5.1.0) (2026-11-10)
+## [5.1.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@5.0.0...dotnet-stryker@5.1.0) (2026-11-10)
 
 
 ### Bug Fixes
@@ -65,7 +65,7 @@ For historical release notes prior to the consolidated changelog, see the packag
 
 * **test-runner:** materialize executed identifiers once per result ([#3929](https://github.com/stryker-mutator/stryker-net/issues/3929)) ([6a2513a](https://github.com/stryker-mutator/stryker-net/commit/6a2513a9e2e925594945038f938e5fc68a3c5aab))
 
-# [5.0.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@4.16.0...dotnet-stryker@5.0.0) (2026-09-11)
+## [5.0.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@4.16.0...dotnet-stryker@5.0.0) (2026-09-11)
 
 
 ### Bug Fixes
@@ -83,7 +83,7 @@ For historical release notes prior to the consolidated changelog, see the packag
 * Support solution configuration ([#3751](https://github.com/stryker-mutator/stryker-net/issues/3751)) ([b8bc307](https://github.com/stryker-mutator/stryker-net/commit/b8bc30719b640abe481d6b59393744a8edd44ac8))
 * **timeouts:** Calculate timeout values based on actual mutant runtimes ([#3731](https://github.com/stryker-mutator/stryker-net/issues/3731)) ([4fa9ee7](https://github.com/stryker-mutator/stryker-net/commit/4fa9ee790e40d7bb4684c2b055d8c9b713642a48))
 
-# [4.16.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@4.15.0...dotnet-stryker@4.16.0) (2026-07-03)
+## [4.16.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@4.15.0...dotnet-stryker@4.16.0) (2026-07-03)
 
 
 ### Bug Fixes
@@ -96,7 +96,7 @@ For historical release notes prior to the consolidated changelog, see the packag
 * **no-logo:** Skip printing logo with low verbosity ([#3647](https://github.com/stryker-mutator/stryker-net/issues/3647)) ([d8a1c04](https://github.com/stryker-mutator/stryker-net/commit/d8a1c04b6295b92545ce98d3f60fc50b8d01ddb4))
 * **reporters:** Add GitLab Code Quality reporter ([#3660](https://github.com/stryker-mutator/stryker-net/issues/3660)) ([0d17830](https://github.com/stryker-mutator/stryker-net/commit/0d17830cc81d793ed59276ba610aaa5ce6c05123))
 
-# [4.15.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@4.14.2...dotnet-stryker@4.15.0) (2026-06-22)
+## [4.15.0](https://github.com/stryker-mutator/stryker-net/compare/dotnet-stryker@4.14.2...dotnet-stryker@4.15.0) (2026-06-22)
 
 
 ### Bug Fixes
