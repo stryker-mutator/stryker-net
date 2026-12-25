@@ -548,6 +548,22 @@ This feature is only recommended when you are sure these files will not affect r
 
 Use [globbing syntax](https://en.wikipedia.org/wiki/Glob_(programming)) for wildcards. Example: ['**/*Assets.json','**/favicon.ico']
 
+### Committish
+Stryker.Net uses the term _committish_ to refer to a git commit. It is used to specify a target for the [since](#since-flag-committish) and [with-baseline](#with-baseline-flag-committish) features.
+
+Currently the following committish types are supported:
+1. Canonical names
+   1. Full commit hash (40 hexadecimal characters)
+   2. Canical branch name (e.g. `refs/heads/master`, `refs/remotes/origin/develop`)
+   3. Canonical tag name (e.g. `refs/tags/v1.0.0`)
+2. Shortened names
+   1. Short commit hash (7 hexadecimal characters)
+   2. Short branch name (e.g. `master`, `develop`). Note that Stryker.Net supports partial branch names as long as they are unique. For example `feature/logging` may be shortened to `feat/log`, if it is discriminating within branch names. Conflicts will result in an error.
+   3. Short tag name (e.g. `v1.0.0`)
+
+
+Stryker.Net does not support other git references such as `HEAD`, `HEAD~1`, `HEAD^`, `HEAD^^`, `HEAD~2`, etc. or any other git reference syntax. Please open a feature request if you would like to see this supported.
+
 ## Experimental
 
 **The features in this section are experimental. Results can contain false positives and false negatives.**

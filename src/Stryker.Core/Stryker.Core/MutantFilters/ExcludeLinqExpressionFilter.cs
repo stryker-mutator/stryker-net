@@ -20,6 +20,8 @@ public class ExcludeLinqExpressionFilter : IMutantFilter
     public string DisplayName => "linq expression filter";
     private SyntaxTriviaRemover _triviaRemover { get; init; } = new SyntaxTriviaRemover();
 
+    public bool Init(IStrykerOptions options) => true;
+
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) => options.ExcludedLinqExpressions.Any() ?
                 mutants.Where(m => m.Mutation.Type != Mutator.Linq || !IsIgnoreExpression(m.Mutation.OriginalNode, options)) :
                 mutants;

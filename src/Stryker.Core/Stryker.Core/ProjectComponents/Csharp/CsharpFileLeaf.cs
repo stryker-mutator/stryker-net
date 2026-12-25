@@ -19,7 +19,7 @@ public class CsharpFileLeaf : ProjectComponent, IFileLeaf
     /// </summary>
     public SyntaxTree? MutatedSyntaxTree { get; set; }
 
-    public override IEnumerable<IMutant> Mutants { get; set; }
+    public override IEnumerable<IMutant> Mutants { get; set; } = [];
 
     public override IEnumerable<SyntaxTree> CompilationSyntaxTrees => MutatedSyntaxTrees;
 

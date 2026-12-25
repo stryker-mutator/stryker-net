@@ -17,8 +17,10 @@ public partial class ExcludeFromCodeCoverageFilter : IMutantFilter
 
     private readonly Dictionary<MemberDeclarationSyntax, bool> _excludeFromCodeCoverageCache = new();
 
-    public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) => mutants.Where(m => !Exclude(m.Mutation.OriginalNode, file));
+    public bool Init(IStrykerOptions options) => true;
 
+    public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options) => mutants.Where(m => !Exclude(m.Mutation.OriginalNode, file));
+    
     private bool Exclude(SyntaxNode node, IReadOnlyFileLeaf file) => node != null && (HasExcludeFromCodeCoverageAttribute(node, file) || Exclude(node.Parent, file));
 
     private bool HasExcludeFromCodeCoverageAttribute(SyntaxNode node, IReadOnlyFileLeaf file) =>
