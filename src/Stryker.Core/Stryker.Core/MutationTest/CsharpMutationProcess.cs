@@ -4,7 +4,6 @@ using System.IO.Abstractions;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using Stryker.Abstractions;
-using Stryker.Abstractions.Exceptions;
 using Stryker.Abstractions.Options;
 using Stryker.Core.Compiling;
 using Stryker.Core.MutantFilters;
@@ -23,17 +22,25 @@ public class CsharpMutationProcess : IMutationProcess
     private readonly ILogger _logger;
     private readonly IFileSystem _fileSystem;
 
-    public CsharpMutationProcess(
-        IFileSystem fileSystem,
+    public CsharpMutationProcess(IFileSystem fileSystem,
         ILogger<CsharpMutationProcess> logger)
     {
         _fileSystem = fileSystem ?? new FileSystem();
         _logger = logger;
     }
 
+    public void SetFilter(IMutantFilter filter) => _mutantFilter = filter;
+
     public void Mutate(MutationTestInput input, IStrykerOptions options)
     {
         _options = options;
+        _mutantFilter ??= MutantFilterFactory.Create(_options, input);
+        if (!_mutantFilter.Init(options))
+        {
+            // filters aborted the run
+            _logger.LogInformation("A filter has aborted the run, no mutants will be created");
+            return;
+        }
         var projectInfo = (ProjectComponent) input.SourceProjectInfo.ProjectContents;
         var orchestrator = new CsharpMutantOrchestrator(new MutantPlacer(input.SourceProjectInfo.CodeInjector), options: _options);
         var compilingProcess = new CsharpCompilingProcess(input, options: _options);
@@ -47,6 +54,7 @@ public class CsharpMutationProcess : IMutationProcess
             var mutatedSyntaxTree = orchestrator.Mutate(file.SyntaxTree, semanticModels[file]);
             // Add the mutated syntax tree for compilation
             file.MutatedSyntaxTree = mutatedSyntaxTree;
+            file.SemanticModel = semanticModels[file];
             if (_options.DiagMode)
             {
                 _logger.LogTrace("Mutated {FullPath}:{NewLine}{MutatedSyntaxTree}",
@@ -140,7 +148,6 @@ public class CsharpMutationProcess : IMutationProcess
 
     public void FilterMutants(MutationTestInput input)
     {
-        _mutantFilter ??= MutantFilterFactory.Create(_options, input);
         foreach (var file in input.SourceProjectInfo.ProjectContents.GetAllFiles())
         {
             // CompileError is a final status and can not be changed during filtering.

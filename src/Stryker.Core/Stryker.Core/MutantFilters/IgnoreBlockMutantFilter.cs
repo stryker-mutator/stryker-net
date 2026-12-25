@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Stryker.Abstractions;
 using Stryker.Abstractions.ProjectComponents;
-using Stryker.Core.Mutants;
 using Stryker.Abstractions.Options;
 
 namespace Stryker.Core.MutantFilters;
@@ -23,6 +22,8 @@ public class IgnoreBlockMutantFilter : IMutantFilter
             MutantStatus.CompileError,
         };
     }
+
+    public bool Init(IStrykerOptions options) => true;
 
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {

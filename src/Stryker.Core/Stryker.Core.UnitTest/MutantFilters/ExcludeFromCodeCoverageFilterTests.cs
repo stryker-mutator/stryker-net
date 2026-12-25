@@ -7,6 +7,7 @@ using Stryker.Abstractions;
 using Stryker.Configuration.Options;
 using Stryker.Core.MutantFilters;
 using Stryker.Core.Mutants;
+using Stryker.Core.ProjectComponents.Csharp;
 
 namespace Stryker.Core.UnitTest.MutantFilters;
 
@@ -57,7 +58,7 @@ public class IgnoredMethodMutantFilter_NestedMethodCalls
         var sut = new ExcludeFromCodeCoverageFilter() as IMutantFilter;
 
         // Act
-        var results = sut.FilterMutants(new[] { mutant }, null, new StrykerOptions());
+        var results = sut.FilterMutants(new[] { mutant }, new CsharpFileLeaf(), new StrykerOptions());
 
         // Assert
         results.ShouldNotContain(mutant);
@@ -80,7 +81,7 @@ public class IgnoredMethodMutantFilter_NestedMethodCalls
         var sut = new ExcludeFromCodeCoverageFilter();
 
         // Act
-        var results = sut.FilterMutants(new[] { mutant }, null, new StrykerOptions());
+        var results = sut.FilterMutants(new[] { mutant }, new CsharpFileLeaf(), new StrykerOptions());
 
         // Assert
         results.ShouldNotContain(mutant);
@@ -102,7 +103,7 @@ public class IgnoredMethodMutantFilter_NestedMethodCalls
         var sut = new ExcludeFromCodeCoverageFilter();
 
         // Act
-        var results = sut.FilterMutants(new[] { mutant }, null, new StrykerOptions());
+        var results = sut.FilterMutants(new[] { mutant }, new CsharpFileLeaf(), new StrykerOptions());
 
         // Assert
         results.ShouldContain(mutant);
