@@ -232,7 +232,6 @@ public class MutationTestProcess : IMutationTestProcess
                 blocks.Count);
         }
 
-
         return blocks;
     }
 
