@@ -54,6 +54,9 @@ PR titles become squash commit subjects. Always use Angular-style format:
   - On **Windows**: Run `.\integration-tests.ps1` in the root of the repo (PowerShell 7 recommended)
   - On **macOS/Linux**: Run `pwsh ./integration-tests.ps1` in the root of the repo (requires [PowerShell 7](https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell))
 - Always run unit tests and integration tests after making a change
+- When changing MTP host reuse, cover `IsStaticValue` and `MustBeTestedInIsolation` independently: exact coverage can require early activation without marking a mutant static.
+- For the MTP concurrency fixture, calibrate kill-count bounds separately from exact concurrency parity and disable MSBuild worker reuse in redirected fixture subprocesses.
+- Run the integration script or generate a fresh mutation report before invoking report-based validation directly; the validator can otherwise read a report from an earlier checkout.
 
 ### Testing Locally
 
