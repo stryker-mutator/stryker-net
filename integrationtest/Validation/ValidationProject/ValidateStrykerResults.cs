@@ -81,7 +81,7 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 673, ignored: 271, survived: 4, killed: 10, timeout: 2, nocoverage: 358);
+        CheckReportMutants(report, total: 675, ignored: 273, survived: 4, killed: 10, timeout: 2, nocoverage: 358);
         CheckReportTestCounts(report, total: 12);
     }
 
@@ -101,7 +101,7 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 673, ignored: 117, survived: 5, killed: 12, timeout: 2, nocoverage: 509);
+        CheckReportMutants(report, total: 675, ignored: 119, survived: 5, killed: 12, timeout: 2, nocoverage: 509);
         CheckReportTestCounts(report, total: 22);
     }
 
@@ -121,7 +121,7 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 680, ignored: 272, survived: 1, killed: 1, timeout: 0, nocoverage: 378);
+        CheckReportMutants(report, total: 682, ignored: 274, survived: 1, killed: 1, timeout: 0, nocoverage: 378);
         CheckReportTestCounts(report, total: 2);
     }
 
@@ -143,7 +143,7 @@ public class ValidateStrykerResults
 
         // Only the project under test is mutated here, so this run holds a single mutated assembly. The
         // extra test covers ExtraProject, which the solution run mutates as well; see MTPSolution.
-        CheckReportMutants(report, total: 673, ignored: 271, survived: 1, killed: 1, timeout: 0, nocoverage: 372);
+        CheckReportMutants(report, total: 675, ignored: 273, survived: 1, killed: 1, timeout: 0, nocoverage: 372);
         CheckReportTestCounts(report, total: 3);
     }
 
@@ -163,7 +163,7 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 673, ignored: 271, survived: 1, killed: 1, timeout: 0, nocoverage: 372);
+        CheckReportMutants(report, total: 675, ignored: 273, survived: 1, killed: 1, timeout: 0, nocoverage: 372);
         CheckReportTestCounts(report, total: 2);
     }
 
@@ -183,7 +183,7 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 673, ignored: 271, survived: 1, killed: 1, timeout: 0, nocoverage: 372);
+        CheckReportMutants(report, total: 675, ignored: 273, survived: 1, killed: 1, timeout: 0, nocoverage: 372);
         CheckReportTestCounts(report, total: 2);
     }
 
@@ -210,7 +210,7 @@ public class ValidateStrykerResults
         // Teacher.cs and Lesson.cs are reached from one test that spans both of their assemblies, so
         // losing either one's coverage names the assembly at fault instead of moving a global count by one.
         CheckEveryMutatedProjectIsCovered(report, "KilledMutants.cs", "Teacher.cs", "Lesson.cs");
-        CheckReportMutants(report, total:686, ignored: 275, survived: 2, killed: 3, timeout: 2, nocoverage: 376);
+        CheckReportMutants(report, total:688, ignored: 277, survived: 2, killed: 3, timeout: 2, nocoverage: 376);
         CheckReportTestCounts(report, total: 11);
     }
 
@@ -251,7 +251,7 @@ public class ValidateStrykerResults
 
         var report = await strykerRunOutput.DeserializeJsonReportAsync();
 
-        CheckReportMutants(report, total: 695, ignored: 278, survived: 15, killed: 14, timeout: 2, nocoverage: 358);
+        CheckReportMutants(report, total: 697, ignored: 280, survived: 15, killed: 14, timeout: 2, nocoverage: 358);
         CheckReportTestCounts(report, total: 28);
     }
 
