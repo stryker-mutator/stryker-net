@@ -76,13 +76,15 @@ It's also possible to filter mutants at the source code level using special comm
 
 The syntax for the comments is: `Stryker [disable|restore][once][all| mutator list][: reason for disabling]`
 
-`// Stryker disable all` Marks all mutants as ignored from that line on.
+`// Stryker disable all` marks all mutants as ignored from that line to the end of the enclosing block.
 
-`// Stryker restore all` re-enables all mutants from that line on.
+`// Stryker restore all` re-enables all mutants from that line to the end of the enclosing block.
+
+Directly above a type, a member, a local function, or a standalone block, these comments affect only that element. However, a `disable all` comment before any code in the file affects the whole file, even if it's directly above the first type.
 
 `// Stryker disable once all` will mark mutants as ignored for next line only.
 
-`// Stryker disable all: we do not want to test this` will mark mutations on the next line as ignored with comment: 'we do not want to test this'.
+`// Stryker disable all: we do not want to test this` has the same scope as `// Stryker disable all` and marks the mutants as ignored with comment: 'we do not want to test this'.
 
 `// Stryker disable once Arithmetic,Update` will only disable Arithmetic and Update mutants on the next line.
 
