@@ -438,6 +438,7 @@ ConfigureAwait(t);
 ```
 
 You can also ignore constructors by specifying the type and adding the `.ctor` suffix.
+This also applies to constructor calls made with `this(...)` and `base(...)`. For `base(...)`, only the name of the direct base class is compared, not the rest of the class hierarchy.
 
 You can also qualify method names by (partial) class name.
 

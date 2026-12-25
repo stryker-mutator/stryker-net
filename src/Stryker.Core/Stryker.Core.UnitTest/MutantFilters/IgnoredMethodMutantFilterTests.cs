@@ -769,6 +769,54 @@ public class MutantFilters_DoNotIgnoreOtherMutantsInFile
             baseSyntaxTree.FindNode(new TextSpan(source.IndexOf(node, StringComparison.OrdinalIgnoreCase), node.Length));
     }
 
+    [TestMethod]
+    [DataRow("class MyType : Foo { MyType() : this(\"Param\") {} }", "MyType.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : this(\"Param\") {} }", "My*.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : this(\"Param\") {} }", "*.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : this(\"Param\") {} }", "Foo.ctor", false)]
+    [DataRow("class MyType : Foo { MyType() : this(\"Param\") {} }", "MyType", false)]
+    [DataRow("struct MyType { MyType(int x) : this(\"Param\") {} }", "MyType.ctor", true)]
+    [DataRow("record MyType { MyType(int x) : this(\"Param\") {} }", "MyType.ctor", true)]
+    [DataRow("class MyType<T> { MyType() : this(\"Param\") {} }", "MyType*.ctor", true)]
+    [DataRow("class Outer { class MyType { MyType() : this(\"Param\") {} } }", "Outer.ctor", false)]
+    [DataRow("class MyType : Foo { MyType() : base(\"Param\") {} }", "Foo.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : base(\"Param\") {} }", "*oo.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : base(\"Param\") {} }", "*.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : base(\"Param\") {} }", "MyType.ctor", false)]
+    [DataRow("class MyType : Foo, IBar { MyType() : base(\"Param\") {} }", "IBar.ctor", false)]
+    [DataRow("class MyType : Bar.Foo { MyType() : base(\"Param\") {} }", "Foo.ctor", true)]
+    [DataRow("class MyType : Bar.Foo { MyType() : base(\"Param\") {} }", "Bar.Foo.ctor", true)]
+    [DataRow("class MyType : Foo<int> { MyType() : base(\"Param\") {} }", "Foo*.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : base(Call(\"Param\")) {} }", "Foo.ctor", true)]
+    [DataRow("class MyType() : Foo(\"Param\") { }", "Foo.ctor", true)]
+    [DataRow("class MyType() : Foo(\"Param\") { }", "MyType.ctor", false)]
+    [DataRow("record MyType() : Foo(\"Param\") { }", "Foo.ctor", true)]
+    [DataRow("class MyType : Foo { MyType() : base() { Call(\"Param\"); } }", "Foo.ctor", false)]
+    public void MutantFilter_ShouldIgnoreConstructorInitializer(string source, string ignoredMethodName, bool shouldSkipMutant)
+    {
+        // Arrange
+        var originalNode = CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes().OfType<LiteralExpressionSyntax>().Single();
+        var mutant = new Mutant { Mutation = new Mutation { OriginalNode = originalNode } };
+        var options = new StrykerOptions
+        {
+            IgnoredMethods = new IgnoreMethodsInput { SuppliedInput = new[] { ignoredMethodName } }.Validate()
+        };
+        var sut = new IgnoredMethodMutantFilter();
+
+        // Act
+        var filteredMutants = sut.FilterMutants(new[] { mutant }, null, options);
+
+        // Assert
+        if (shouldSkipMutant)
+        {
+            filteredMutants.ShouldNotContain(mutant);
+        }
+        else
+        {
+            filteredMutants.ShouldContain(mutant);
+        }
+    }
+
     private T FindEnclosingNode<T>(SyntaxNode start) where T : SyntaxNode =>
         start switch
         {
