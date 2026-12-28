@@ -9,6 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.Extensions.Logging;
 using Stryker.Abstractions;
 using Stryker.Core.Helpers;
+using Stryker.Core.Instrumentation;
 using Stryker.Core.Mutants;
 using Stryker.Utilities.Logging;
 
@@ -316,10 +317,25 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
         Collection<SyntaxNode> brokenMutations)
     {
         var identifierText = ExtractIdentifier(diagnostic, brokenMutation);
+        if (string.IsNullOrEmpty(identifierText))
+        {
+            return false;
+        }
+
+        // Check guard-scoped loop jumps before generic early exits so an intervening throw/return
+        // does not get blamed ahead of an erased continue/break inside the pattern guard.
+        if (diagnostic.Id == "CS0165"
+            && ScanErasingMutation(x => IsGuardedLoopJump(x, brokenMutation, identifierText),
+                brokenMutation, brokenMutations, mode,
+                nodeFilter: n => !n.Contains(brokenMutation),
+                stopOnAlreadyFlagged: true))
+        {
+            return true;
+        }
+
         // starting from the method's end we look for any mutation that erases either
         // a return statement, a throw expression or an assignment to the variable in question
-        if (!string.IsNullOrEmpty(identifierText)
-            && ScanErasingMutation(x => IsEarlyExit(x) || x.AssignsThis(identifierText),
+        if (ScanErasingMutation(x => IsEarlyExit(x) || x.AssignsThis(identifierText),
                 brokenMutation, brokenMutations, mode))
         {
             return true;
@@ -330,10 +346,131 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
 
     private static bool IsEarlyExit(SyntaxNode x) => x is ReturnStatementSyntax or ThrowStatementSyntax;
 
+    private static bool IsGuardedLoopJump(SyntaxNode node, SyntaxNode diagnosticNode, string identifier)
+    {
+        if (node is not (ContinueStatementSyntax or BreakStatementSyntax))
+        {
+            return false;
+        }
+
+        var hasGuard = false;
+        foreach (var ancestor in node.Ancestors())
+        {
+            if (ancestor is SwitchStatementSyntax && node is BreakStatementSyntax)
+            {
+                return false;
+            }
+
+            if (ancestor is AnonymousFunctionExpressionSyntax
+                or LocalFunctionStatementSyntax
+                or MemberDeclarationSyntax)
+            {
+                return false;
+            }
+
+            if (ancestor is IfStatementSyntax ifStatement
+                && MutantPlacer.FindAnnotations(ifStatement).Engine is null
+                && !ifStatement.Contains(diagnosticNode)
+                && (ifStatement.Parent?.Contains(diagnosticNode) ?? false)
+                && ifStatement.Span.End <= diagnosticNode.SpanStart
+                && IsInUnassignedBranch(ifStatement, node, identifier))
+            {
+                hasGuard = true;
+            }
+
+            if (ancestor is ForStatementSyntax
+                or CommonForEachStatementSyntax
+                or WhileStatementSyntax
+                or DoStatementSyntax)
+            {
+                return hasGuard && ancestor.Contains(diagnosticNode);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsInUnassignedBranch(IfStatementSyntax ifStatement, SyntaxNode node, string identifier)
+    {
+        var inThenBranch = ifStatement.Statement.Contains(node);
+        if (!inThenBranch && ifStatement.Else?.Statement.Contains(node) != true)
+        {
+            return false;
+        }
+
+        return DefinitelyAssigns(ifStatement.Condition, identifier, whenTrue: !inThenBranch)
+            && !DefinitelyAssigns(ifStatement.Condition, identifier, whenTrue: inThenBranch);
+    }
+
+    private static bool DefinitelyAssigns(ExpressionSyntax expression, string identifier, bool whenTrue)
+    {
+        if (expression is ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax conditional }
+            && MutantPlacer.FindAnnotations(expression).Engine == nameof(ConditionalInstrumentationEngine))
+        {
+            return DefinitelyAssigns(conditional.WhenFalse, identifier, whenTrue);
+        }
+
+        return expression switch
+        {
+            ParenthesizedExpressionSyntax parenthesized =>
+                DefinitelyAssigns(parenthesized.Expression, identifier, whenTrue),
+            PrefixUnaryExpressionSyntax unary when unary.IsKind(SyntaxKind.LogicalNotExpression) =>
+                DefinitelyAssigns(unary.Operand, identifier, !whenTrue),
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.LogicalAndExpression) =>
+                whenTrue
+                    ? DefinitelyAssigns(binary.Left, identifier, true)
+                      || DefinitelyAssigns(binary.Right, identifier, true)
+                    : DefinitelyAssigns(binary.Left, identifier, false)
+                      && (DefinitelyAssigns(binary.Left, identifier, true)
+                          || DefinitelyAssigns(binary.Right, identifier, false)),
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.LogicalOrExpression) =>
+                whenTrue
+                    ? DefinitelyAssigns(binary.Left, identifier, true)
+                      && (DefinitelyAssigns(binary.Left, identifier, false)
+                          || DefinitelyAssigns(binary.Right, identifier, true))
+                    : DefinitelyAssigns(binary.Left, identifier, false)
+                      || DefinitelyAssigns(binary.Right, identifier, false),
+            IsPatternExpressionSyntax isPattern => PatternDefinitelyAssigns(isPattern.Pattern, identifier, whenTrue),
+            _ => false,
+        };
+    }
+
+    private static bool PatternDefinitelyAssigns(PatternSyntax pattern, string identifier, bool whenTrue)
+    {
+        var negated = false;
+        while (true)
+        {
+            if (pattern is ParenthesizedPatternSyntax parenthesized)
+            {
+                pattern = parenthesized.Pattern;
+            }
+            else if (pattern is UnaryPatternSyntax unary && unary.OperatorToken.IsKind(SyntaxKind.NotKeyword))
+            {
+                negated = !negated;
+                pattern = unary.Pattern;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (!pattern.DescendantNodes()
+                .OfType<SingleVariableDesignationSyntax>()
+                .Any(d => d.Identifier.ValueText == identifier))
+        {
+            return false;
+        }
+
+        return negated != whenTrue;
+    }
+
     private bool ScanErasingMutation(Func<SyntaxNode, bool> predicate,
-        SyntaxNode brokenMutation, Collection<SyntaxNode> brokenMutations, ICSharpRollbackProcess.Mode mode)
+        SyntaxNode brokenMutation, Collection<SyntaxNode> brokenMutations, ICSharpRollbackProcess.Mode mode,
+        Func<SyntaxNode, bool> nodeFilter = null, bool stopOnAlreadyFlagged = false)
     {
         var count = brokenMutations.Count;
+        var alreadyFlagged = false;
         do
         {
             // scanning previous siblings
@@ -341,11 +478,21 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
             {
                 var mutations = MutantPlacer.GetMutationsEngines(previous);
                 // we check if a mutation hides a syntax node matching the predicate
-                foreach (var node in mutations.Where(entry => !brokenMutations.Contains(entry.node)
-                                                              && entry.engine.Erases(entry.node, predicate)).
-                             Select(entry => entry.node))
+                foreach (var entry in mutations.Where(entry => (nodeFilter is null || nodeFilter(entry.node))
+                                                               && (stopOnAlreadyFlagged || !brokenMutations.Contains(entry.node))
+                                                               && entry.engine.Erases(entry.node, predicate)))
                 {
-                    RegisterMutationForRollback(node, brokenMutations);
+                    if (brokenMutations.Contains(entry.node))
+                    {
+                        if (mode == ICSharpRollbackProcess.Mode.Normal)
+                        {
+                            return true;
+                        }
+                        alreadyFlagged = true;
+                        continue;
+                    }
+
+                    RegisterMutationForRollback(entry.node, brokenMutations);
                     if (mode == ICSharpRollbackProcess.Mode.Normal)
                     {
                         // remove only one in normal mode
@@ -358,7 +505,7 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
             brokenMutation = brokenMutation.Parent;
 
         } while (brokenMutation is not null && brokenMutation is not MemberDeclarationSyntax);
-        return count < brokenMutations.Count;
+        return alreadyFlagged || count < brokenMutations.Count;
     }
 
     private string ExtractIdentifier(Diagnostic diagnostic, SyntaxNode brokenMutation)
@@ -374,7 +521,7 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
 
         if (diagnostic.Id == "CS0165" && brokenMutation is IdentifierNameSyntax identifierNameSyntax)
         {
-            identifierText = identifierNameSyntax.Identifier.Text;
+            identifierText = identifierNameSyntax.Identifier.ValueText;
         }
         else
         {

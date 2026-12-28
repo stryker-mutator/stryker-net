@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -18,6 +19,12 @@ public class IsPatternExpressionMutator : MutatorBase<IsPatternExpressionSyntax>
     /// </summary>
     public override IEnumerable<Mutation> ApplyMutations(IsPatternExpressionSyntax node, SemanticModel semanticModel)
     {
+        // Inverting a pattern that declares a named variable leaves the variable unassigned or invalid.
+        if (node.Pattern.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Any())
+        {
+            yield break;
+        }
+
         yield return ReverseRootPattern(node);
     }
 

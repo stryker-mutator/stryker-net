@@ -1410,4 +1410,282 @@ public class CSharpRollbackProcessTests : TestBase
         // next attempt cannot roll back anything, so it assumes this is not fixable
         target.RollbackMutationsInError(compilerWrapper, compilerWrapper.Emit(ms).Diagnostics, ICSharpRollbackProcess.Mode.LastChance, false).ShouldBeNull();
     }
+
+    private (CSharpCompilation Compiler, CompilerWrapper Wrapper, SyntaxNode Root) CreateAnnotatedCompilation(
+        string source,
+        int expectedMutantCount,
+        Func<int, Mutator> mutatorSelector = null)
+    {
+        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        var mutantIfs = root.DescendantNodes()
+            .OfType<IfStatementSyntax>()
+            .Where(i => i.Condition.ToString().StartsWith("ActiveMutation == ", StringComparison.Ordinal))
+            .ToList();
+        mutantIfs.Count.ShouldBe(expectedMutantCount);
+        root = root.ReplaceNodes(mutantIfs, (original, _) =>
+        {
+            var id = mutantIfs.IndexOf(original) + 1;
+            var mutator = mutatorSelector?.Invoke(id) ?? Mutator.Statement;
+            return original.WithAdditionalAnnotations(GetMutationIdMarker(id), GetMutationTypeMarker(mutator), _ifEngineMarker);
+        });
+
+        var annotatedTree = root.SyntaxTree;
+        var compiler = CSharpCompilation.Create("TestCompilation",
+            syntaxTrees: [annotatedTree],
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            references: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+        return (compiler, new CompilerWrapper(compiler), annotatedTree.GetRoot());
+    }
+
+    [TestMethod]
+    [DataRow("continue")]
+    [DataRow("break")]
+    public void RollbackProcess_ShouldRollbackGuardedLoopJumpAndPreserveSiblingExits(string jump)
+    {
+        var (compiler, compilerWrapper, _) = CreateAnnotatedCompilation(
+            $$"""
+            using System;
+            namespace ExampleProject
+            {
+                public class PatternGuard
+                {
+                    public int ActiveMutation = 1;
+
+                    public int Sum(int?[] items, bool throwSkip, bool skip, bool flag)
+                    {
+                        var total = 0;
+                        foreach (var item in items)
+                        {
+                            if (item is not { } @event)
+                            {
+                                if (ActiveMutation == 1) { ; } else { {{jump}}; }
+                            }
+                            if (throwSkip)
+                            {
+                                if (ActiveMutation == 2) { ; } else { throw new InvalidOperationException(); }
+                            }
+                            if (skip)
+                            {
+                                if (ActiveMutation == 3) { ; } else { {{jump}}; }
+                            }
+                            if (flag)
+                            {
+                                if (ActiveMutation == 4) { ; } else { total += 10; }
+                            }
+                            total += @event + 1;
+                        }
+                        return total;
+                    }
+                }
+            }
+            """,
+            expectedMutantCount: 4,
+            mutatorSelector: id => id == 4 ? Mutator.Block : Mutator.Statement);
+
+        using var ms = new MemoryStream();
+        var initialResult = compiler.Emit(ms);
+        initialResult.Success.ShouldBeFalse();
+        initialResult.Diagnostics.ShouldContain(d => d.Id == "CS0165");
+
+        var ids = new CSharpRollbackProcess().RollbackMutationsInError(
+            compilerWrapper,
+            initialResult.Diagnostics,
+            ICSharpRollbackProcess.Mode.Normal,
+            false);
+
+        ids.ShouldBe([1]);
+        using var reemitStream = new MemoryStream();
+        compilerWrapper.Emit(reemitStream).Success.ShouldBeTrue();
+    }
+
+    [TestMethod]
+    public void RollbackProcess_ShouldNotRollbackContinueInClosedSiblingLoop()
+    {
+        var (compiler, compilerWrapper, _) = CreateAnnotatedCompilation(
+            """
+            namespace ExampleProject
+            {
+                public class PatternGuard
+                {
+                    public int ActiveMutation = 1;
+
+                    public int Sum(int?[] items)
+                    {
+                        if (ActiveMutation == 1) { ; } else { return 0; }
+                        foreach (var item in items)
+                        {
+                            if (item is not { } value)
+                            {
+                                if (ActiveMutation == 2) { ; } else { continue; }
+                            }
+                        }
+                        {
+                            int value;
+                            return value;
+                        }
+                    }
+                }
+            }
+            """,
+            expectedMutantCount: 2);
+
+        using var ms = new MemoryStream();
+        var initialResult = compiler.Emit(ms);
+        initialResult.Success.ShouldBeFalse();
+        initialResult.Diagnostics.ShouldContain(d => d.Id == "CS0165");
+
+        var ids = new CSharpRollbackProcess().RollbackMutationsInError(
+            compilerWrapper,
+            initialResult.Diagnostics,
+            ICSharpRollbackProcess.Mode.Normal,
+            false);
+
+        ids.ShouldBe([1]);
+        using var reemitStream = new MemoryStream();
+        compilerWrapper.Emit(reemitStream).Success.ShouldBeTrue();
+        MutantPlacer.GetAllMutations(compilerWrapper.SyntaxTrees.Single().GetRoot())
+            .ShouldContain(m => m.mutantInfo.Id == 2);
+    }
+
+    [TestMethod]
+    public void RollbackProcess_ShouldNotRollbackLoopContinueForMissingReturn()
+    {
+        var (_, compilerWrapper, annotatedRoot) = CreateAnnotatedCompilation(
+            """
+            namespace ExampleProject
+            {
+                public class StringMagic
+                {
+                    public int ActiveMutation = 1;
+
+                    public string Value(int[] items)
+                    {
+                        if (ActiveMutation == 1) { } else { return "first"; }
+                        foreach (var item in items)
+                        {
+                            if (ActiveMutation == 2) { } else { continue; }
+                        }
+                        var marker = 0;
+                    }
+                }
+            }
+            """,
+            expectedMutantCount: 2);
+
+        var method = annotatedRoot.DescendantNodes().OfType<MethodDeclarationSyntax>().Single();
+        var ids = new CSharpRollbackProcess().RollbackMutationsInError(
+            compilerWrapper,
+            ImmutableArray.Create(CreateErrorDiagnostic("CS0161", method)),
+            ICSharpRollbackProcess.Mode.Normal,
+            false);
+
+        ids.ShouldBe([1]);
+        using var stream = new MemoryStream();
+        compilerWrapper.Emit(stream).Success.ShouldBeTrue();
+    }
+
+    [TestMethod]
+    public void RollbackProcess_ShouldNotRollbackSwitchBreakAsLoopExit()
+    {
+        var (compiler, compilerWrapper, _) = CreateAnnotatedCompilation(
+            """
+            namespace ExampleProject
+            {
+                public class PatternGuard
+                {
+                    public int ActiveMutation = 1;
+
+                    public int Sum(int?[] items)
+                    {
+                        var total = 0;
+                        foreach (var item in items)
+                        {
+                            if (item is not { } value)
+                            {
+                                if (ActiveMutation == 1) { ; } else { continue; }
+                                switch (total)
+                                {
+                                    case 0:
+                                        if (ActiveMutation == 2) { ; } else { break; }
+                                        total = -1;
+                                        break;
+                                }
+                            }
+                            total += value + 1;
+                        }
+                        return total;
+                    }
+                }
+            }
+            """,
+            expectedMutantCount: 2);
+
+        using var ms = new MemoryStream();
+        var initialResult = compiler.Emit(ms);
+        initialResult.Success.ShouldBeFalse();
+        initialResult.Diagnostics.ShouldContain(d => d.Id == "CS0165");
+
+        var ids = new CSharpRollbackProcess().RollbackMutationsInError(
+            compilerWrapper,
+            initialResult.Diagnostics,
+            ICSharpRollbackProcess.Mode.Aggressive,
+            false);
+
+        ids.ShouldBe([1]);
+        using var reemitStream = new MemoryStream();
+        compilerWrapper.Emit(reemitStream).Success.ShouldBeTrue();
+    }
+
+    [TestMethod]
+    public void RollbackProcess_ShouldMatchVerbatimIdentifierInFallback()
+    {
+        var (_, compilerWrapper, annotatedRoot) = CreateAnnotatedCompilation(
+            """
+            namespace ExampleProject
+            {
+                public class PatternGuard
+                {
+                    public int ActiveMutation = 1;
+
+                    public int Sum(int?[] items)
+                    {
+                        var total = 0;
+                        foreach (var item in items)
+                        {
+                            if (item is not { } @event)
+                            {
+                                if (ActiveMutation == 1) { ; } else { continue; }
+                            }
+                            if (total > 0)
+                            {
+                                if (ActiveMutation == 2) { ; } else { throw new System.InvalidOperationException(); }
+                            }
+                            total += @event + 1;
+                        }
+                        return total;
+                    }
+                }
+            }
+            """,
+            expectedMutantCount: 2);
+
+        var eventIdentifier = annotatedRoot.DescendantNodes()
+            .OfType<IdentifierNameSyntax>()
+            .Single(n => n.Identifier.Text == "@event");
+
+        // Pass a null message argument so SimpleDiagnostic.Arguments[0] is null,
+        // forcing ExtractIdentifier's IdentifierNameSyntax fallback where Text is
+        // "@event" and ValueText is "event".
+        var descriptor = new DiagnosticDescriptor("CS0165", "CS0165", "CS0165", "Compiler", DiagnosticSeverity.Error, true);
+        var diagnostic = Diagnostic.Create(descriptor, eventIdentifier.GetLocation(), messageArgs: [null]);
+        var ids = new CSharpRollbackProcess().RollbackMutationsInError(
+            compilerWrapper,
+            ImmutableArray.Create(diagnostic),
+            ICSharpRollbackProcess.Mode.Normal,
+            false);
+
+        ids.ShouldBe([1]);
+        using var reemitStream = new MemoryStream();
+        compilerWrapper.Emit(reemitStream).Success.ShouldBeTrue();
+    }
 }

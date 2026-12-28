@@ -42,16 +42,61 @@ public class IsPatternExpressionMutatorTests : TestBase
 
     [TestMethod]
     [DynamicData(nameof(GenerateNotSupportedPatterns))]
-    public void ShouldNotMutateNotSupportedPatterns(IsPatternExpressionSyntax expression)
+    public void ShouldNotMutateNotSupportedPatterns(IsPatternExpressionSyntax expression, string expectedReplacement)
     {
         var target = new IsPatternExpressionMutator();
 
-        var result = target.ApplyMutations(expression, null).Skip(1).ToList();
+        var result = target.ApplyMutations(expression, null).ToList();
+
+        var mutation = result.ShouldHaveSingleItem();
+        mutation.ReplacementNode.ToString().ShouldBe(expectedReplacement);
+        mutation.DisplayName.ShouldBe("Equality mutation");
+    }
+
+    [TestMethod]
+    [DataRow("x is not { } v")]
+    [DataRow("x is { } v")]
+    [DataRow("x is int v")]
+    [DataRow("x is not int v")]
+    [DataRow("x is var v")]
+    [DataRow("x is var (a, b)")]
+    [DataRow("x is { Prop: var p }")]
+    [DataRow("x is [var first, ..]")]
+    [DataRow("1 is (int b)")]
+    public void ShouldNotMutateVariableDeclaringPatterns(string patternExpression)
+    {
+        var target = new IsPatternExpressionMutator();
+        var expression = ParseIsPatternExpression(patternExpression);
+
+        var result = target.ApplyMutations(expression, null).ToList();
 
         result.ShouldBeEmpty();
     }
 
+    [TestMethod]
+    [DataRow("x is not null", "x is null")]
+    [DataRow("x is { Length: > 0 }", "x is not { Length: > 0 }")]
+    [DataRow("x is not int", "x is int")]
+    [DataRow("x is { } _", "x is not { } _")]
+    [DataRow("TryGet(out var y) is not null", "TryGet(out var y) is null")]
+    public void ShouldMutateNonDeclaringAndDiscardPatterns(string patternExpression, string expectedReplacement)
+    {
+        var target = new IsPatternExpressionMutator();
+        var expression = ParseIsPatternExpression(patternExpression);
+
+        var mutation = target.ApplyMutations(expression, null).ShouldHaveSingleItem();
+
+        mutation.OriginalNode.ToString().ShouldBe(patternExpression);
+        mutation.ReplacementNode.ToString().ShouldBe(expectedReplacement);
+        mutation.DisplayName.ShouldBe("Equality mutation");
+    }
+
     private IsPatternExpressionSyntax GenerateSimpleConstantPattern(bool isNotPattern)
+    {
+        return ParseIsPatternExpression($"1 is{(isNotPattern ? " not" : string.Empty)} 1");
+    }
+
+    private static IsPatternExpressionSyntax ParseIsPatternExpression(string patternExpression)
     {
         var tree = CSharpSyntaxTree.ParseText($@"
 using System;
@@ -62,119 +107,25 @@ namespace TestApplication
     {{
         static void Main(string[] args)
         {{
-            var a = 1 is{(isNotPattern ? " not" : string.Empty)} 1;
+            var a = {patternExpression};
         }}
     }}
 }}");
-        var isPatternExpression = tree.GetRoot()
+
+        return tree.GetRoot()
             .DescendantNodes()
             .OfType<IsPatternExpressionSyntax>()
             .Single();
-
-        return isPatternExpression;
     }
 
     public static IEnumerable<object[]> GenerateNotSupportedPatterns
     {
         get
         {
-            IsPatternExpressionSyntax GetExpressionFromTree(SyntaxTree tree)
-            {
-                return tree.GetRoot()
-                    .DescendantNodes()
-                    .OfType<IsPatternExpressionSyntax>()
-                    .Single();
-            }
-
-            yield return new[]
-            {
-                GetExpressionFromTree(CSharpSyntaxTree.ParseText($@"
-                        using System;
-
-                        namespace TestApplication
-                        {{
-                            class Program
-                            {{
-                                static void Main(string[] args)
-                                {{
-                                    var a = 1 is (1);
-                                }}
-                            }}
-                        }}"
-                ))
-            };
-
-            yield return new[]
-            {
-                GetExpressionFromTree(CSharpSyntaxTree.ParseText($@"
-                        using System;
-
-                        namespace TestApplication
-                        {{
-                            class Program
-                            {{
-                                static void Main(string[] args)
-                                {{
-                                    var a = 1 is (int b);
-                                }}
-                            }}
-                        }}"
-                ))
-            };
-
-            yield return new[]
-            {
-                GetExpressionFromTree(CSharpSyntaxTree.ParseText($@"
-                        using System;
-
-                        namespace TestApplication
-                        {{
-                            class Program
-                            {{
-                                static void Main(string[] args)
-                                {{
-                                    var a = 1 is (int);
-                                }}
-                            }}
-                        }}"
-                ))
-            };
-
-            yield return new[]
-            {
-                GetExpressionFromTree(CSharpSyntaxTree.ParseText($@"
-                        using System;
-
-                        namespace TestApplication
-                        {{
-                            class Program
-                            {{
-                                static void Main(string[] args)
-                                {{
-                                    var a = ""test"" is ({{ Length: 1 }});
-                                }}
-                            }}
-                        }}"
-                ))
-            };
-
-            yield return new[]
-            {
-                GetExpressionFromTree(CSharpSyntaxTree.ParseText($@"
-                        using System;
-
-                        namespace TestApplication
-                        {{
-                            class Program
-                            {{
-                                static void Main(string[] args)
-                                {{
-                                    var a = new[] {{ 1, 2 }} is ([1, _]);
-                                }}
-                            }}
-                        }}"
-                ))
-            };
+            yield return [ParseIsPatternExpression("1 is (1)"), "1 is not (1)"];
+            yield return [ParseIsPatternExpression("1 is (int)"), "1 is not (int)"];
+            yield return [ParseIsPatternExpression("\"test\" is ({ Length: 1 })"), "\"test\" is not ({ Length: 1 })"];
+            yield return [ParseIsPatternExpression("new[] { 1, 2 } is ([1, _])"), "new[] { 1, 2 } is not ([1, _])"];
         }
     }
 }
