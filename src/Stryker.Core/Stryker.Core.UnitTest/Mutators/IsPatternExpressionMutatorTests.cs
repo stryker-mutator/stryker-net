@@ -41,8 +41,8 @@ public class IsPatternExpressionMutatorTests : TestBase
     }
 
     [TestMethod]
-    [DynamicData(nameof(GenerateNotSupportedPatterns))]
-    public void ShouldNotMutateNotSupportedPatterns(IsPatternExpressionSyntax expression, string expectedReplacement)
+    [DynamicData(nameof(GenerateParenthesizedPatterns))]
+    public void ShouldOnlyInvertRootParenthesizedPatterns(IsPatternExpressionSyntax expression, string expectedReplacement)
     {
         var target = new IsPatternExpressionMutator();
 
@@ -118,7 +118,7 @@ namespace TestApplication
             .Single();
     }
 
-    public static IEnumerable<object[]> GenerateNotSupportedPatterns
+    public static IEnumerable<object[]> GenerateParenthesizedPatterns
     {
         get
         {

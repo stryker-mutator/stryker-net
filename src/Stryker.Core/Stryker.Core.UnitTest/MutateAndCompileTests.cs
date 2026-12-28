@@ -47,30 +47,7 @@ public static class Consumer
     }
 }";
 
-        var parseOptions = new CSharpParseOptions(LanguageVersion.CSharp14);
-        var syntaxTree = CSharpSyntaxTree.ParseText(source, parseOptions);
-        Type[] typeToLoad = [typeof(object), typeof(List<>), typeof(Enumerable), typeof(Nullable<>), typeof(MemoryMappedFile),
-            typeof(ExperimentalAttribute), typeof(MemoryMappedViewAccessor)];
-        var syntaxTrees = new List<SyntaxTree> { syntaxTree };
-        syntaxTrees.AddRange(_injector.GetHelpersSyntaxTreesToInject(parseOptions));
-        var mutator = new CsharpMutantOrchestrator(new MutantPlacer(_injector), options: new StrykerOptions
-        {
-            MutationLevel = MutationLevel.Complete,
-        });
-
-        List<MetadataReference> metadataReferences = [.. typeToLoad.Select(t => t.Assembly.Location).Distinct().
-            Select(l => MetadataReference.CreateFromFile(l))];
-        Assembly.GetAssembly(typeof(MemoryMappedViewAccessor)).GetReferencedAssemblies().Select(Assembly.Load).Select(a => a.Location).
-            Distinct().Select(l => MetadataReference.CreateFromFile(l)).ToList().ForEach(metadataReferences.Add);
-        var compilation = CSharpCompilation.Create("TestCompilation",
-            syntaxTrees: syntaxTrees,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-                .WithNullableContextOptions(NullableContextOptions.Enable),
-            references: metadataReferences
-        );
-        var actualNode = mutator.Mutate(syntaxTree, compilation.GetSemanticModel(syntaxTree));
-
-        compilation = compilation.ReplaceSyntaxTree(syntaxTree, actualNode);
+        var (compilation, _) = MutateSource(source);
         var target = new CSharpRollbackProcess();
         using var ms = new MemoryStream();
         var compileResult = compilation.Emit(ms);
@@ -365,6 +342,48 @@ public static class Consumer
         finalResult.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         rolledBackIds.ShouldNotContain(elseContinueMutant.Id);
         rolledBackIds.ShouldNotContain(elseBlockMutant.Id);
+    }
+
+    [TestMethod]
+    public void RollbackShouldRecoverOrCompoundPatternGuardOnFirstPass()
+    {
+        const string source = """
+            namespace Lib;
+
+            public static class Consumer
+            {
+                public static int Sum(int?[] items, bool skip)
+                {
+                    var total = 0;
+                    foreach (var item in items)
+                    {
+                        if (item is not { } value || skip) continue;
+                        total += value + 1;
+                    }
+                    return total;
+                }
+            }
+            """;
+
+        var (compilation, mutator) = MutateSource(source);
+        using var ms = new MemoryStream();
+        var compileResult = compilation.Emit(ms);
+        compileResult.Success.ShouldBeFalse();
+        compileResult.Diagnostics.ShouldContain(d => d.Id == "CS0165");
+
+        var continueMutant = mutator.Mutants.Single(m =>
+            m.Mutation.Type == Mutator.Statement && m.Mutation.OriginalNode.ToString() == "continue;");
+
+        var target = new CSharpRollbackProcess();
+        var compilerWrapper = new CompilerWrapper(compilation);
+        var firstPassIds = target.RollbackMutationsInError(
+            compilerWrapper,
+            compileResult.Diagnostics,
+            ICSharpRollbackProcess.Mode.Normal,
+            false);
+
+        firstPassIds.ShouldNotBeNull();
+        firstPassIds.ShouldContain(continueMutant.Id);
     }
 
     [TestMethod]
