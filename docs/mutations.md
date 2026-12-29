@@ -60,7 +60,11 @@ Do you have a suggestion for a (new) mutator? Feel free to create an [issue](htt
 | `/=`                 | `*=`                 |
 | `%=`                 | `*=`                 |
 | `<<=`                | `>>=`                |
+| `<<=`                | `>>>=`               |
 | `>>=`                | `<<=`                |
+| `>>=`                | `>>>=`               |
+| `>>>=`               | `<<=`                |
+| `>>>=`               | `>>=`                |
 | `&=`                 | <code>&#124;=</code> |
 | `&=`                 | `^=`                 |
 | <code>&#124;=</code> | `&=`                 |
@@ -68,6 +72,8 @@ Do you have a suggestion for a (new) mutator? Feel free to create an [issue](htt
 | `^=`                 | <code>&#124;=</code> |
 | `^=`                 | `&=`                 |
 | `??=`                | `=`                  |
+
+When the left operand is unsigned (`byte`, `ushort`, `char`, `uint`, `ulong`, `nuint`), `>>=` and `>>>=` give the same result, so they are not mutated into each other and `<<=` is only mutated to `>>=`.
 
 ## Initialization (_initializer_)
 | Original | Mutated |
