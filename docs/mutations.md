@@ -33,6 +33,8 @@ Do you have a suggestion for a (new) mutator? Feel free to create an [issue](htt
 | `is` | `is not` |
 | `is not` | `is` |
 
+Patterns that declare a variable, such as `x is string s`, are not mutated: negating them would leave the variable unassigned where the code uses it.
+
 ## Logical Operators (_logical_)
 | Original                  | Mutated                   |
 |---------------------------|---------------------------|
