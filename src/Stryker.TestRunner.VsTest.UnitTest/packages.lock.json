@@ -595,7 +595,7 @@
       "stryker.testrunner.microsofttestplatform": {
         "type": "Project",
         "dependencies": {
-          "CliWrap": "[3.12.0, )",
+          "CliWrap": "[3.12.1, )",
           "Microsoft.Testing.Platform.ServerMode.Client.Sources": "[2.5.3, )",
           "Stryker.TestRunner": "[5.2.0, )",
           "Stryker.Utilities": "[5.2.0, )"
@@ -667,9 +667,9 @@
       },
       "CliWrap": {
         "type": "CentralTransitive",
-        "requested": "[3.12.0, )",
-        "resolved": "3.12.0",
-        "contentHash": "1nP3DbZV71dsmwEICkv4B+JVaXIcWKba82RDT4/zmYQw5887anaYv4elXwqQUgjvaz+dFimsao0suJRSpqk3qw=="
+        "requested": "[3.12.1, )",
+        "resolved": "3.12.1",
+        "contentHash": "hUtOhrMFX0glcTicUsW4q/J4gK3RnvMItSgKyCTOu+zdcZ6OV4qHbqSO9reetHFtX3yCI9AuvRp328BHaIC+PQ=="
       },
       "DotNet.Glob": {
         "type": "CentralTransitive",
