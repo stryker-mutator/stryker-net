@@ -1357,6 +1357,75 @@ public class CSharpRollbackProcessTests : TestBase
         ids.ShouldBe(new Collection<int> { 6 });
     }
 
+    [TestMethod]
+    public void RollbackProcess_ShouldIgnoreErasedLoopJumpOutsideTheLoopOfTheVariableUse()
+    {
+        // the variable is used after the loop, so erasing the loop's continue cannot leave it unassigned:
+        // the rollback process must blame the mutation erasing the throw (issue #3891)
+        var syntaxTree = CSharpSyntaxTree.ParseText(
+        """
+        namespace ExampleProject
+        {
+            public class Counter
+            {
+                public int ActiveMutation = 1;
+
+                public int Count(int[] items, bool ready)
+                {
+                    int value;
+                    if (ready)
+                        value = 10;
+                    else
+                    {
+                        if(ActiveMutation == 2){;}else{throw new System.Exception();}
+                    }
+                    var total = 0;
+                    foreach (var i in items)
+                    {
+                        if (i < 0)
+                        {
+                            if(ActiveMutation == 7){;}else{continue;}
+                        }
+                        total += i;
+                    }
+                    return total + value;
+                }
+            }
+        }
+        """);
+        var root = syntaxTree.GetRoot();
+
+        var mutantIf1 = root.DescendantNodes().OfType<IfStatementSyntax>().ToList()[1];
+        root = root.ReplaceNode(
+            mutantIf1,
+            mutantIf1.WithAdditionalAnnotations(GetMutationIdMarker(2), GetMutationTypeMarker(Mutator.Statement), _ifEngineMarker)
+        );
+        var mutantIf2 = root.DescendantNodes().OfType<IfStatementSyntax>().ToList()[3];
+        root = root.ReplaceNode(
+            mutantIf2,
+            mutantIf2.WithAdditionalAnnotations(GetMutationIdMarker(7), GetMutationTypeMarker(Mutator.Statement), _ifEngineMarker)
+        );
+
+        var compiler = CSharpCompilation.Create("TestCompilation",
+            syntaxTrees: new Collection<SyntaxTree>() { root.SyntaxTree },
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            references: new List<PortableExecutableReference>() {
+                MetadataReference.CreateFromFile(typeof(object).Assembly.Location)
+            });
+
+        var target = new CSharpRollbackProcess();
+
+        using var ms = new MemoryStream();
+        var compileResult = compiler.Emit(ms);
+        var compilerWrapper = new CompilerWrapper(compiler);
+
+        var ids = target.RollbackMutationsInError(compilerWrapper, compileResult.Diagnostics, ICSharpRollbackProcess.Mode.Normal, false);
+        var rollbackResult = compilerWrapper.Emit(ms);
+
+        rollbackResult.Success.ShouldBeTrue();
+        ids.ShouldBe(new Collection<int> { 2 });
+    }
+
 
     [TestMethod]
     public void RollbackProcess_ShouldRollbackError_RolledBackCompilationShouldCompileWhenUriIsEmpty()
