@@ -319,7 +319,7 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
         // starting from the method's end we look for any mutation that erases either
         // a return statement, a throw expression, a loop jump or an assignment to the variable in question
         if (!string.IsNullOrEmpty(identifierText)
-            && ScanErasingMutation(x => IsEarlyExit(x) || IsJumpOutOfLoopAround(x, brokenMutation) || x.AssignsThis(identifierText),
+            && ScanErasingMutation(x => IsEarlyExit(x) || IsJumpOutOfLoopAround(x, brokenMutation, identifierText) || x.AssignsThis(identifierText),
                 brokenMutation, brokenMutations, mode))
         {
             return true;
@@ -330,9 +330,13 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
 
     private static bool IsEarlyExit(SyntaxNode x) => x is ReturnStatementSyntax or ThrowStatementSyntax;
 
-    // a loop jump skips the rest of its loop (or switch), so it matters only when that statement encloses the variable use
-    private static bool IsJumpOutOfLoopAround(SyntaxNode x, SyntaxNode use) =>
+    // a loop jump skips the rest of its loop (or switch), so it matters only when it comes before the variable use,
+    // inside that statement, and its guarding if declares or assigns the variable
+    private static bool IsJumpOutOfLoopAround(SyntaxNode x, SyntaxNode use, string name) =>
         x is ContinueStatementSyntax or BreakStatementSyntax
+        && x.SpanStart < use.SpanStart
+        && x.Ancestors().OfType<IfStatementSyntax>().FirstOrDefault(i => MutantPlacer.FindAnnotations(i).Engine is null) is { } guard
+        && guard.DescendantNodes().Any(n => (n is SingleVariableDesignationSyntax d && d.Identifier.ValueText == name) || n.AssignsThis(name))
         && x.Ancestors().FirstOrDefault(a => a is ForStatementSyntax or ForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax
             || (x is BreakStatementSyntax && a is SwitchStatementSyntax)) is { } target
         && use.Ancestors().Contains(target);
