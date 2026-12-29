@@ -63,6 +63,25 @@ public class AssignmentStatementMutatorTests : TestBase
     }
 
     [TestMethod]
+    [DataRow("byte", ">>=", "<<=")]
+    [DataRow("uint", ">>>=", "<<=")]
+    [DataRow("nuint", "<<=", ">>=")]
+    [DataRow("int", ">>=", "<<=", ">>>=")]
+    public void ShouldNotMutateRightShiftAssignmentsIntoEachOtherOnUnsignedOperands(string type, string shift, params string[] expectedOperators)
+    {
+        var tree = CSharpSyntaxTree.ParseText($"class C {{ void M({type} x) {{ x {shift} 1; }} }}");
+        var compilation = CSharpCompilation.Create("TestAssembly")
+            .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .AddReferences(MetadataReference.CreateFromFile(typeof(object).Assembly.Location))
+            .AddSyntaxTrees(tree);
+        var originalNode = tree.GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().Single();
+
+        var result = new AssignmentExpressionMutator().ApplyMutations(originalNode, compilation.GetSemanticModel(tree)).ToList();
+
+        result.Select(m => ((AssignmentExpressionSyntax)m.ReplacementNode).OperatorToken.Text).ShouldBe(expectedOperators);
+    }
+
+    [TestMethod]
     [DataRow("a += b", "a -= b")]
     [DataRow("a +=  b", "a -=  b")]
     [DataRow("a  += b", "a  -= b")]
