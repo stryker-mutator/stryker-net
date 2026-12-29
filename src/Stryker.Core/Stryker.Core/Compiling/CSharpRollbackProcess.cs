@@ -317,9 +317,9 @@ public class CSharpRollbackProcess : ICSharpRollbackProcess
     {
         var identifierText = ExtractIdentifier(diagnostic, brokenMutation);
         // starting from the method's end we look for any mutation that erases either
-        // a return statement, a throw expression or an assignment to the variable in question
+        // a return statement, a throw expression, a loop jump or an assignment to the variable in question
         if (!string.IsNullOrEmpty(identifierText)
-            && ScanErasingMutation(x => IsEarlyExit(x) || x.AssignsThis(identifierText),
+            && ScanErasingMutation(x => IsEarlyExit(x) || x is ContinueStatementSyntax or BreakStatementSyntax || x.AssignsThis(identifierText),
                 brokenMutation, brokenMutations, mode))
         {
             return true;

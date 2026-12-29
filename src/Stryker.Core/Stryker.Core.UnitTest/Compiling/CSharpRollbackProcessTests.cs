@@ -1290,6 +1290,73 @@ public class CSharpRollbackProcessTests : TestBase
         ids.ShouldBe(new Collection<int> { 6 });
     }
 
+    [TestMethod]
+    [DataRow("continue")]
+    [DataRow("break")]
+    public void RollbackProcess_ShouldRollbackMutationErasingLoopJump(string jump)
+    {
+        // a mutation erasing the continue/break of a pattern guard lets the loop body go on with the
+        // pattern variable unassigned (CS0165); the rollback process must attribute it instead of
+        // entering safe mode (issue #3891)
+        var syntaxTree = CSharpSyntaxTree.ParseText(
+        $$"""
+        namespace ExampleProject
+        {
+            public class Counter
+            {
+                public int ActiveMutation = 1;
+
+                public int Count(object[] items)
+                {
+                    var total = 0;
+                    if(ActiveMutation == 3){total = 2;}else{total = 1;}
+                    foreach (var item in items)
+                    {
+                        if (item is not string text)
+                        {
+                            if(ActiveMutation == 6){;}else{{{jump}};}
+                        }
+                        total += text.Length;
+                    }
+                    return total;
+                }
+            }
+        }
+        """);
+        var root = syntaxTree.GetRoot();
+
+        var mutantIf1 = root.DescendantNodes().OfType<IfStatementSyntax>().First();
+        root = root.ReplaceNode(
+            mutantIf1,
+            mutantIf1.WithAdditionalAnnotations(GetMutationIdMarker(3), GetMutationTypeMarker(Mutator.Statement), _ifEngineMarker)
+        );
+        var mutantIf2 = root.DescendantNodes().OfType<IfStatementSyntax>().ToList()[2];
+        root = root.ReplaceNode(
+            mutantIf2,
+            mutantIf2.WithAdditionalAnnotations(GetMutationIdMarker(6), GetMutationTypeMarker(Mutator.Statement), _ifEngineMarker)
+        );
+
+        var compiler = CSharpCompilation.Create("TestCompilation",
+            syntaxTrees: new Collection<SyntaxTree>() { root.SyntaxTree },
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            references: new List<PortableExecutableReference>() {
+                MetadataReference.CreateFromFile(typeof(object).Assembly.Location)
+            });
+
+        var target = new CSharpRollbackProcess();
+
+        using var ms = new MemoryStream();
+        var compileResult = compiler.Emit(ms);
+        var compilerWrapper = new CompilerWrapper(compiler);
+
+        var ids = target.RollbackMutationsInError(compilerWrapper, compileResult.Diagnostics, ICSharpRollbackProcess.Mode.Normal, false);
+        var rollbackResult = compilerWrapper.Emit(ms);
+
+        rollbackResult.Success.ShouldBeTrue();
+        // only the jump erasing mutation should be rolled back, the other mutation must survive
+        ids.ShouldBe(new Collection<int> { 6 });
+    }
+
 
     [TestMethod]
     public void RollbackProcess_ShouldRollbackError_RolledBackCompilationShouldCompileWhenUriIsEmpty()
