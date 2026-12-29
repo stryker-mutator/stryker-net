@@ -192,10 +192,16 @@ Do you have a suggestion for a (new) mutator? Feel free to create an [issue](htt
 | Original            | Mutated             |
 |---------------------|---------------------|
 | `<<`                | `>>`                |
+| `<<`                | `>>>`               |
 | `>>`                | `<<`                |
+| `>>`                | `>>>`               |
+| `>>>`               | `<<`                |
+| `>>>`               | `>>`                |
 | `&`                 | <code>&#124;</code> |
 | <code>&#124;</code> | `&`                 |
 | `a^b`               | `~(a^b)`            |
+
+When the left operand is unsigned (`byte`, `ushort`, `char`, `uint`, `ulong`, `nuint`), `>>` and `>>>` give the same result, so they are not mutated into each other and `<<` is only mutated to `>>`.
 
 ## Regular Expressions (_regex_)
 For the full list of all available regex mutations, see the [regex mutator docs](./regex-mutations.md).

@@ -57,6 +57,13 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
         {
             foreach (var mutationKind in mutationData.KindsToMutate)
             {
+                // on a non-negative left operand >> and >>> are the same operator
+                if (mutationKind == (node.IsKind(SyntaxKind.UnsignedRightShiftExpression) ? SyntaxKind.RightShiftExpression : SyntaxKind.UnsignedRightShiftExpression)
+                    && HasNonNegativeLeftOperand(node, semanticModel))
+                {
+                    continue;
+                }
+
                 var replacementNode = SyntaxFactory.BinaryExpression(mutationKind, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
                 // make sure the trivia stays in place for displaying
                 replacementNode = replacementNode.WithOperatorToken(replacementNode.OperatorToken.WithCleanTriviaFrom(node.OperatorToken));
@@ -76,6 +83,10 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
             yield return GetIntegralMutation(node);
         }
     }
+
+    private static bool HasNonNegativeLeftOperand(BinaryExpressionSyntax node, SemanticModel semanticModel) =>
+        semanticModel?.GetTypeInfo(node.Left).Type?.SpecialType is SpecialType.System_Byte or SpecialType.System_UInt16
+            or SpecialType.System_Char or SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_UIntPtr;
 
     private static Mutation GetLogicalMutation(BinaryExpressionSyntax node)
     {
