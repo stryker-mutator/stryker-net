@@ -9,4 +9,5 @@
 /release-please-config.json @stryker-mutator/stryker-net-admins
 /.release-please-manifest.json @stryker-mutator/stryker-net-admins
 /.github/workflows/release.yml @stryker-mutator/stryker-net-admins
+/.github/scripts/release-pr-with-override.cjs @stryker-mutator/stryker-net-admins
 /.github/CODEOWNERS @stryker-mutator/stryker-net-admins
