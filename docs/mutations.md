@@ -62,7 +62,11 @@ Patterns that declare a variable, such as `x is string s`, are not mutated: nega
 | `/=`                 | `*=`                 |
 | `%=`                 | `*=`                 |
 | `<<=`                | `>>=`                |
+| `<<=`                | `>>>=`               |
 | `>>=`                | `<<=`                |
+| `>>=`                | `>>>=`               |
+| `>>>=`               | `<<=`                |
+| `>>>=`               | `>>=`                |
 | `&=`                 | <code>&#124;=</code> |
 | `&=`                 | `^=`                 |
 | <code>&#124;=</code> | `&=`                 |
@@ -70,6 +74,8 @@ Patterns that declare a variable, such as `x is string s`, are not mutated: nega
 | `^=`                 | <code>&#124;=</code> |
 | `^=`                 | `&=`                 |
 | `??=`                | `=`                  |
+
+When the left operand is unsigned (`byte`, `ushort`, `char`, `uint`, `ulong`, `nuint`), `>>=` and `>>>=` give the same result, so they are not mutated into each other and `<<=` is only mutated to `>>=`.
 
 ## Initialization (_initializer_)
 | Original | Mutated |
@@ -194,10 +200,16 @@ Patterns that declare a variable, such as `x is string s`, are not mutated: nega
 | Original            | Mutated             |
 |---------------------|---------------------|
 | `<<`                | `>>`                |
+| `<<`                | `>>>`               |
 | `>>`                | `<<`                |
+| `>>`                | `>>>`               |
+| `>>>`               | `<<`                |
+| `>>>`               | `>>`                |
 | `&`                 | <code>&#124;</code> |
 | <code>&#124;</code> | `&`                 |
 | `a^b`               | `~(a^b)`            |
+
+When the left operand is unsigned (`byte`, `ushort`, `char`, `uint`, `ulong`, `nuint`), `>>` and `>>>` give the same result, so they are not mutated into each other and `<<` is only mutated to `>>`.
 
 ## Regular Expressions (_regex_)
 For the full list of all available regex mutations, see the [regex mutator docs](./regex-mutations.md).
