@@ -57,6 +57,13 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
         {
             foreach (var mutationKind in mutationData.KindsToMutate)
             {
+                // on an unsigned left operand >> and >>> are the same operator
+                if (mutationKind == (node.IsKind(SyntaxKind.UnsignedRightShiftExpression) ? SyntaxKind.RightShiftExpression : SyntaxKind.UnsignedRightShiftExpression)
+                    && node.Left.IsAnUnsignedExpression(semanticModel))
+                {
+                    continue;
+                }
+
                 var replacementNode = SyntaxFactory.BinaryExpression(mutationKind, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
                 // make sure the trivia stays in place for displaying
                 replacementNode = replacementNode.WithOperatorToken(replacementNode.OperatorToken.WithCleanTriviaFrom(node.OperatorToken));

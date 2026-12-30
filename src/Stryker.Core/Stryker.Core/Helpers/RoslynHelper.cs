@@ -29,6 +29,16 @@ internal static class RoslynHelper
         node.IsAStringExpression() || model.GetTypeInfo(node).Type?.SpecialType == SpecialType.System_String;
 
     /// <summary>
+    /// Check if an expression has an unsigned integral type using the semantic model.
+    /// </summary>
+    /// <param name="node">Expression to check</param>
+    /// <param name="model">Semantic model, may be null</param>
+    /// <returns>true if it is unsigned, false if it is not or the model is missing</returns>
+    public static bool IsAnUnsignedExpression(this ExpressionSyntax node, SemanticModel model) =>
+        model?.GetTypeInfo(node).Type?.SpecialType is SpecialType.System_Byte or SpecialType.System_UInt16
+            or SpecialType.System_Char or SpecialType.System_UInt32 or SpecialType.System_UInt64 or SpecialType.System_UIntPtr;
+
+    /// <summary>
     /// Checks if a node bears directives or comments
     /// </summary>
     /// <param name="node">node to check</param>
