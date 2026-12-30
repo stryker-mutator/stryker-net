@@ -141,7 +141,9 @@ x++;")]
         source = @"public int SomeMethod()// Stryker disable maths
 {x++;}";
         expected = @"public int SomeMethod()// Stryker disable maths
-{if(StrykerNamespace.MutantControl.IsActive(3)){}else{if(StrykerNamespace.MutantControl.IsActive(5)){x--;}else{x++;}}}}";
+{if(StrykerNamespace.MutantControl.IsActive(3)){}
+else{if(StrykerNamespace.MutantControl.IsActive(4)){;}else{if(StrykerNamespace.MutantControl.IsActive(5)){x--;}else{x++;}}}
+}";
 
         ShouldMutateSourceInClassToExpected(source, expected);
     }

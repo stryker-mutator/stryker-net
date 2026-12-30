@@ -14,6 +14,8 @@ public class ExcludeFromCodeCoverageFilter : IMutantFilter
     public MutantFilter Type => MutantFilter.ExcludeFromCodeCoverage;
     public string DisplayName => "exclude from code coverage filter";
 
+    public bool Init(IStrykerOptions options) => true;
+
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {
         return mutants.Where(m => !Exclude(m.Mutation.OriginalNode));

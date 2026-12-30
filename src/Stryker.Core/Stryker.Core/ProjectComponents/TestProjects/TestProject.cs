@@ -18,6 +18,9 @@ public sealed class TestProject : IEquatable<ITestProject>, ITestProject
     public IAnalyzerResult AnalyzerResult { get; }
 
     public string ProjectFilePath => AnalyzerResult.ProjectFilePath;
+
+    public string ProjectDirectory { get; }
+
     public IEnumerable<ITestFile> TestFiles { get; }
 
     public TestProject(IFileSystem fileSystem, IAnalyzerResult testProjectAnalyzerResult)
@@ -29,12 +32,6 @@ public sealed class TestProject : IEquatable<ITestProject>, ITestProject
         AnalyzerResult = testProjectAnalyzerResult;
 
         var testFiles = new List<TestFile>();
-        if (testProjectAnalyzerResult.GetLanguage() != Language.Csharp)
-        {
-            TestFiles = testFiles;
-            return;
-        }
-
         var iPath = fileSystem.Path;
         var directoryName = iPath.GetDirectoryName(AnalyzerResult.ProjectFilePath);
         if (string.IsNullOrEmpty(directoryName))
@@ -42,13 +39,19 @@ public sealed class TestProject : IEquatable<ITestProject>, ITestProject
             directoryName = iPath.GetPathRoot(iPath.IsPathRooted(AnalyzerResult.ProjectFilePath) ? AnalyzerResult.ProjectFilePath
                 : fileSystem.Directory.GetCurrentDirectory());
         }
-        var projectRoot = iPath.GetFullPath(directoryName);
+        ProjectDirectory = iPath.GetFullPath(directoryName ??"");
+        if (testProjectAnalyzerResult.GetLanguage() != Language.Csharp)
+        {
+            TestFiles = testFiles;
+            return;
+        }
+
         foreach (var file in testProjectAnalyzerResult.SourceFiles)
         {
             var filePath = file;
-            if (!string.IsNullOrEmpty(projectRoot) && !iPath.IsPathRooted(filePath))
+            if (!string.IsNullOrEmpty(ProjectDirectory) && !iPath.IsPathRooted(filePath))
             {
-                filePath = iPath.Combine(projectRoot, file);
+                filePath = iPath.Combine(ProjectDirectory, file);
             }
             var sourceCode = fileSystem.File.ReadAllText(filePath);
             var syntaxTree = CSharpSyntaxTree.ParseText(sourceCode,

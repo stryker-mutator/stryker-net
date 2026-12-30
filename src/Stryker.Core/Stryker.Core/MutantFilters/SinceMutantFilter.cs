@@ -1,7 +1,6 @@
 
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Stryker.Abstractions;
 using Stryker.Abstractions.Options;
@@ -17,6 +16,7 @@ public class SinceMutantFilter : IMutantFilter
     private readonly DiffResult _diffResult;
     private readonly ITestSet _tests;
     private readonly ILogger<SinceMutantFilter> _logger;
+    private readonly bool _isValid;
 
     public MutantFilter Type => MutantFilter.Since;
     public string DisplayName => "since filter";
@@ -28,26 +28,32 @@ public class SinceMutantFilter : IMutantFilter
         _diffResult = diffProvider.ScanDiff();
         _tests = diffProvider.Tests;
 
-        if (_diffResult != null)
+        if (_diffResult == null)
         {
-            _logger.LogInformation("{ChangedFilesCount} files changed", (_diffResult.ChangedSourceFiles?.Count ?? 0) + (_diffResult.ChangedTestFiles?.Count ?? 0));
+            _isValid = true;
+            return;
+        }
 
-            if (_diffResult.ChangedSourceFiles != null)
+        _logger.LogInformation("{ChangedFilesCount} files changed", (_diffResult.ChangedSourceFiles?.Count ?? 0) + (_diffResult.ChangedTestFiles?.Count ?? 0));
+
+        _isValid = _diffResult.ChangedSourceFiles == null || _diffResult.ChangedSourceFiles.Count > 0 || _diffResult.ChangedTestFiles == null || _diffResult.ChangedTestFiles.Count > 0;
+        if (_diffResult.ChangedSourceFiles != null)
+        {
+            foreach (var changedFile in _diffResult.ChangedSourceFiles)
             {
-                foreach (var changedFile in _diffResult.ChangedSourceFiles)
-                {
-                    _logger.LogInformation("Changed file {ChangedFile}", changedFile);
-                }
+                _logger.LogDebug("Changed file {ChangedFile}", changedFile);
             }
-            if (_diffResult.ChangedTestFiles != null)
+        }
+        if (_diffResult.ChangedTestFiles != null)
+        {
+            foreach (var changedFile in _diffResult.ChangedTestFiles)
             {
-                foreach (var changedFile in _diffResult.ChangedTestFiles)
-                {
-                    _logger.LogInformation("Changed test file {ChangedFile}", changedFile);
-                }
+                _logger.LogDebug("Changed test file {ChangedFile}", changedFile);
             }
         }
     }
+
+    public bool Init(IStrykerOptions options) => _isValid || options.WithBaseline;
 
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {
