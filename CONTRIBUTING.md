@@ -83,12 +83,12 @@ We advise to use the `.NET Compiler Platform SDK` during development. The `Synta
 - [Sharplab](https://sharplab.io/), for visualising different compilation steps of C# (AST, IL etc.) 
 
 ## Maintainers
-When merging pull requests or creating commits, please conform to the [Conventional Commit guidelines](https://github.com/github/awesome-copilot/blob/main/instructions/conventional-commit.prompt.md), so our changelog will be updated.
+When merging pull requests or creating commits, please conform to the [Conventional Commit guidelines](https://github.com/github/awesome-copilot/blob/main/instructions/conventional-commit.prompt.md), so our changelog will be updated. Pull requests are squash merged, so the PR title becomes the commit message. Its type also decides the next release version: `fix:` is a patch, `feat:` a minor and `!` or a `BREAKING CHANGE:` footer a major release (see [RELEASING.md](RELEASING.md#choosing-the-version)).
    Namely in the form `<type>(<scope>): <subject>\n\n[body]`
    * Type: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert (lowercase only).
    * Scope: required; use the file or group of files in lowercase.
    * Subject and body: present tense (~changed~ -> *change*, ~added~ -> *add*) and include motivation and contrasts with previous behavior
-   * Breaking changes: use a `BREAKING CHANGE: <description>` footer in the squash commit message. Include it in the PR description and preserve it when merging; do not use `!` in the title.
+   * Breaking changes: put `!` before the colon in the PR title (for example `feat(cli)!: remove the --foo option`). The title always survives the squash merge, so this is the most reliable way. A `BREAKING CHANGE: <description>` footer in the squash commit message works as well; if you use it, include it in the PR description and preserve it when merging. Either way the next release is a major version.
 
 ## Community
 Do you want to help? Great! These are a few things you can do:

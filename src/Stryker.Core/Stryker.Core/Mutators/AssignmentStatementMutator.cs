@@ -45,6 +45,13 @@ public class AssignmentExpressionMutator : MutatorBase<AssignmentExpressionSynta
 
         foreach (var targetAssignmentKind in targetAssignmentKinds)
         {
+            // on an unsigned left operand >>= and >>>= are the same operator
+            if (targetAssignmentKind == (assignmentKind == SyntaxKind.UnsignedRightShiftAssignmentExpression ? SyntaxKind.RightShiftAssignmentExpression : SyntaxKind.UnsignedRightShiftAssignmentExpression)
+                && node.Left.IsAnUnsignedExpression(semanticModel))
+            {
+                continue;
+            }
+
             var replacementNode =
                 SyntaxFactory.AssignmentExpression(targetAssignmentKind, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
             replacementNode = replacementNode.WithOperatorToken(replacementNode.OperatorToken.WithCleanTriviaFrom(node.OperatorToken));

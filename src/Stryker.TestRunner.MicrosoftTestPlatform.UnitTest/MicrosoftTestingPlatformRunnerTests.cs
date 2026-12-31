@@ -2013,6 +2013,32 @@ public class MicrosoftTestingPlatformRunnerTests
         result.SessionTimedOut.ShouldBeFalse();
     }
 
+    [TestMethod, Timeout(1000)]
+    public async Task TestMultipleMutantsAsync_TimeOutMutant_WhenSingleTest_TimesOut()
+    {
+        var assembly = "/fake/assembly.dll";
+        var testNode = new TestNode("test-uid-1", "TestMethod1", "test", "discovered");
+        _testsByAssembly[assembly] = [testNode];
+        _testDescriptions["test-uid-1"] = new MtpTestDescription(testNode);
+
+        var project = new Mock<IProjectAndTests>();
+        project.Setup(x => x.GetTestAssemblies()).Returns([assembly]);
+
+        var mutant = new Mock<IMutant>();
+        mutant.Setup(x => x.Id).Returns(1);
+
+        var timeoutCalc = new Mock<ITimeoutValueCalculator>();
+        timeoutCalc.Setup(x => x.CalculateTimeoutValue(It.IsAny<int>())).Returns(500);
+
+        using var runner = new TestTimeoutSimulatingRunner(
+            0, _testsByAssembly, _testDescriptions, _testSet, new TestIdentifierList("1") ,_discoveryLock, NullLogger.Instance);
+
+        var result = await runner.TestMultipleMutantsAsync(project.Object, timeoutCalc.Object, [mutant.Object], null);
+
+        result.SessionTimedOut.ShouldBeFalse();
+        result.TimedOutTests.Count.ShouldBe(1);
+    }
+
     private class TestableRunner : MicrosoftTestingPlatformRunner
     {
         private int _disposeLogicExecutedCount;
@@ -2089,6 +2115,37 @@ public class MicrosoftTestingPlatformRunnerTests
                 Enumerable.Empty<string>(),
                 TimeSpan.Zero);
             return Task.FromResult<(TestRunResult?, bool, List<TestNode>?)>((result, true, discoveredTests));
+        }
+    }
+
+    private class TestTimeoutSimulatingRunner : MicrosoftTestingPlatformRunner
+    {
+        private readonly TestIdentifierList _timeOutSet;
+
+        public TestTimeoutSimulatingRunner(
+            int id,
+            Dictionary<string, List<TestNode>> testsByAssembly,
+            Dictionary<string, MtpTestDescription> testDescriptions,
+            TestSet testSet,
+            TestIdentifierList timeOutSet,
+            object discoveryLock,
+            ILogger logger)
+            : base(id, testsByAssembly, testDescriptions, testSet, discoveryLock, logger) =>
+            _timeOutSet = timeOutSet;
+
+        internal override Task<(TestRunResult? Result, bool TimedOut, List<TestNode>? DiscoveredTests)> RunAssemblyTestsAsync(
+            string assembly, ITimeoutValueCalculator? timeoutCalc, IReadOnlyList<IMutant>? mutants = null, Func<TestNode, bool>? testUidFilter = null)
+        {
+            var discoveredTests = GetDiscoveredTests(assembly);
+            var result = new TestRunResult(
+                Array.Empty<IFrameworkTestDescription>(),
+                TestIdentifierList.EveryTest(),
+                TestIdentifierList.NoTest(),
+                _timeOutSet,
+                string.Empty,
+                Enumerable.Empty<string>(),
+                TimeSpan.Zero);
+            return Task.FromResult<(TestRunResult?, bool, List<TestNode>?)>((result, false, discoveredTests));
         }
     }
 
