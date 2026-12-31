@@ -176,6 +176,19 @@ Config file: `"target-framework": "netcoreapp3.1"`
 
 If the project targets multiple frameworks, this way you can specify the particular framework to build against. If you specify a non-existent target, Stryker will build the project against a random one (or the only one if so).
 
+### `build-property` &lt;`string[]`&gt;
+Default: `null`
+Command line: `[-bp|--build-property] "MyProperty=MyValue"`
+Config file: `"build-properties": ["MyProperty=MyValue", "AnotherProperty=AnotherValue"]`
+
+Allows you to specify additional MSBuild properties to pass to the build. The CLI parameter must be specified foreach property you want to define.
+
+Notes:
+-  _When Stryker fails to build the project, it may provide hints to add properties that should fix the problem._
+- _`DesignTimeBuild`: When set to false, Stryker uses a regular build for project analysis instead of its customized own._
+- _`Configuration` and `Platform`: You can not specify them here, use the dedicated option, [Configuration option](#configuration-string), instead._
+- _This feature is intended as a workaround for build issues, not as customization capacity._
+
 ### `project-info.name` &lt;`string`&gt;
 
 Default: `null`  
@@ -256,6 +269,7 @@ The levels are:
 | Block statements       | Basic    |
 | Logical Operators      | Basic    |
 | Bitwise Operators      | Basic    |
+| Null coalescing        | Basic    |
 
 Note that no `Complete` mutations currently exists.
 
@@ -533,6 +547,22 @@ Allows to specify an array of files that should be ignored if present in the dif
 This feature is only recommended when you are sure these files will not affect results, or when you are prepared to sacrifice accuracy for performance.
 
 Use [globbing syntax](https://en.wikipedia.org/wiki/Glob_(programming)) for wildcards. Example: ['**/*Assets.json','**/favicon.ico']
+
+### Committish
+Stryker.Net uses the term _committish_ to refer to a git commit. It is used to specify a target for the [since](#since-flag-committish) and [with-baseline](#with-baseline-flag-committish) features.
+
+Currently the following committish types are supported:
+1. Canonical names
+   1. Full commit hash (40 hexadecimal characters)
+   2. Canical branch name (e.g. `refs/heads/master`, `refs/remotes/origin/develop`)
+   3. Canonical tag name (e.g. `refs/tags/v1.0.0`)
+2. Shortened names
+   1. Short commit hash (7 hexadecimal characters)
+   2. Short branch name (e.g. `master`, `develop`). Note that Stryker.Net supports partial branch names as long as they are unique. For example `feature/logging` may be shortened to `feat/log`, if it is discriminating within branch names. Conflicts will result in an error.
+   3. Short tag name (e.g. `v1.0.0`)
+
+
+Stryker.Net does not support other git references such as `HEAD`, `HEAD~1`, `HEAD^`, `HEAD^^`, `HEAD~2`, etc. or any other git reference syntax. Please open a feature request if you would like to see this supported.
 
 ## Experimental
 

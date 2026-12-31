@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO.Abstractions;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,6 @@ using Stryker.Abstractions.Reporting;
 using Stryker.Abstractions.Testing;
 using Stryker.Core.CoverageAnalysis;
 using Stryker.TestRunner.Tests;
-using Stryker.Utilities.Buildalyzer;
 
 namespace Stryker.Core.MutationTest;
 
@@ -60,10 +58,7 @@ public class MutationTestProcess : IMutationTestProcess
         Input.SourceProjectInfo.BackupOriginalAssembly(Input.SourceProjectInfo.AnalyzerResult);
     }
 
-    public void Mutate()
-    {
-        _mutationProcess.Mutate(Input, _options);
-    }
+    public void Mutate() => _mutationProcess.Mutate(Input, _options);
 
     public void FilterMutants() => _mutationProcess.FilterMutants(Input);
 
@@ -236,7 +231,6 @@ public class MutationTestProcess : IMutationTestProcess
                 "Mutations will be tested in {BlocksCount} test runs.",
                 blocks.Count);
         }
-
 
         return blocks;
     }
