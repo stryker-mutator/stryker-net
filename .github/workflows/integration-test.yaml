@@ -43,6 +43,25 @@ jobs:
             category: MTPSolution
           - runtime: netframework
             category: WebApiWithOpenApi
+          # Keep one macOS integration smoke test on pull requests.
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'InitCommand' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'MultipleTestProjects' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'Solution' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'MSTestMTP' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'XUnitMTP' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'NUnitMTP' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'TUnit' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'MTPSolution' || 'no-match' }}
+          - agent: macos-latest
+            category: ${{ github.event_name == 'pull_request' && 'WebApiWithOpenApi' || 'no-match' }}
     runs-on: ${{ matrix.agent }}
     env:
       CATEGORY: ${{ matrix.category }}
