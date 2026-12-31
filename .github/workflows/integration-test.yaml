@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   integration-test:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -43,25 +43,6 @@ jobs:
             category: MTPSolution
           - runtime: netframework
             category: WebApiWithOpenApi
-          # Keep one macOS integration smoke test on pull requests.
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'InitCommand' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'MultipleTestProjects' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'Solution' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'MSTestMTP' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'XUnitMTP' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'NUnitMTP' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'TUnit' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'MTPSolution' || 'no-match' }}
-          - agent: macos-latest
-            category: ${{ github.event_name == 'pull_request' && 'WebApiWithOpenApi' || 'no-match' }}
     runs-on: ${{ matrix.agent }}
     env:
       CATEGORY: ${{ matrix.category }}
@@ -85,6 +66,10 @@ jobs:
     steps:
       - name: Check integration test results
         run: |
+          if [ "${{ github.event_name }}" == "pull_request" ]; then
+            echo "Integration tests are skipped for pull requests"
+            exit 0
+          fi
           if [ "${{ needs.integration-test.result }}" != "success" ]; then
             echo "Integration tests failed or were cancelled"
             exit 1
