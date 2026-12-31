@@ -63,7 +63,7 @@ jobs:
     name: Integration Tests Complete
     runs-on: ubuntu-latest
     needs: integration-test
-    if: always()
+    if: always() && needs.integration-test.result != 'skipped'
     steps:
       - name: Check integration test results
         run: |
