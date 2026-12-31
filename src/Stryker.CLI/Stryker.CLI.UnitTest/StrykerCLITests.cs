@@ -3,7 +3,6 @@ using System.IO.Abstractions;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using NuGet.Versioning;
@@ -18,7 +17,6 @@ using Stryker.CLI.Logging;
 using Stryker.Configuration;
 using Stryker.Configuration.Options;
 using Stryker.Core;
-using Stryker.Core.Initialisation;
 
 namespace Stryker.CLI.UnitTest;
 
@@ -305,6 +303,29 @@ Options:";
         mock.Verify();
         target.ExitCode.ShouldBe(0);
         result.ShouldBe(0);
+    }
+
+    [TestMethod]
+    public async Task ShouldReturnErrorCode_OnNegativeScore()
+    {
+        var mock = new Mock<IStrykerRunner>(MockBehavior.Strict);
+        var options = new StrykerOptions()
+        {
+            Thresholds = new Thresholds
+            {
+                Break = 0
+            }
+        };
+        var strykerRunResult = new StrykerRunResult(options, -1);
+
+        mock.Setup(x => x.RunMutationTestAsync(It.IsAny<IStrykerInputs>())).Returns(Task.FromResult(strykerRunResult)).Verifiable();
+
+        var target = new StrykerCli(mock.Object, new ConfigBuilder(), Mock.Of<ILoggingInitializer>(), Mock.Of<IStrykerNugetFeedClient>(), Mock.Of<IAnsiConsole>(), Mock.Of<IFileSystem>());
+        var result = await target.RunAsync([]);
+
+        mock.Verify();
+        target.ExitCode.ShouldBe(1);
+        result.ShouldBe(1);
     }
 
     [TestMethod]

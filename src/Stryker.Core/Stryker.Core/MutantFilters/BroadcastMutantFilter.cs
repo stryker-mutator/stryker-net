@@ -15,6 +15,8 @@ public class BroadcastMutantFilter : IMutantFilter
 
     public string DisplayName => "broadcast filter";
 
+    public bool Init(IStrykerOptions options) => MutantFilters.All(mutantFilter => mutantFilter.Init(options));
+
     public IEnumerable<IMutant> FilterMutants(IEnumerable<IMutant> mutants, IReadOnlyFileLeaf file, IStrykerOptions options)
     {
         IEnumerable<IMutant> mutantsToTest = mutants.Where(m => m.ResultStatus is not MutantStatus.Ignored).ToList();

@@ -69,6 +69,29 @@ public class TestingPlatformClientTests
     }
 
     [TestMethod]
+    [DataRow(31_000d, 31_000d)]
+    [DataRow(12L, 12d)]
+    [DataRow(null, null)]
+    public async Task RunTestsAsync_MapsTheReportedDuration(object? reported, double? expected)
+    {
+        var sourceUpdate = CreateUpdate(durationMilliseconds: reported);
+        _mtpClient.Setup(client => client.RunTestsAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => RaiseUpdates(sourceUpdate))
+            .ReturnsAsync(new MtpRunResult([]));
+
+        TestNodeUpdate[]? updates = null;
+        using var client = CreateClient();
+        await client.RunTestsAsync(received =>
+        {
+            updates = received;
+            return Task.CompletedTask;
+        });
+
+        updates.ShouldNotBeNull();
+        updates.Single().Node.DurationMilliseconds.ShouldBe(expected);
+    }
+
+    [TestMethod]
     public async Task DiscoverTestsAsync_AwaitsUpdateCallback()
     {
         var callbackCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -82,6 +105,32 @@ public class TestingPlatformClientTests
         discovery.IsCompleted.ShouldBeFalse();
         callbackCompletion.SetResult();
         await discovery;
+    }
+
+    [TestMethod]
+    public async Task RunTestsAsync_MapsFailureDetails()
+    {
+        var sourceUpdate = CreateUpdate(
+            executionState: TestNodeStates.Failed,
+            errorMessage: "Expected 1 but was 2",
+            errorStackTrace: "   at Tests.MyTest() in Tests.cs:line 42");
+
+        _mtpClient.Setup(client => client.RunTestsAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => RaiseUpdates(sourceUpdate))
+            .ReturnsAsync(new MtpRunResult([]));
+
+        TestNodeUpdate[]? updates = null;
+        using var client = CreateClient();
+        await client.RunTestsAsync(received =>
+        {
+            updates = received;
+            return Task.CompletedTask;
+        });
+
+        updates.ShouldNotBeNull();
+        updates.Length.ShouldBe(1);
+        updates[0].Node.ErrorMessage.ShouldBe("Expected 1 but was 2");
+        updates[0].Node.ErrorStackTrace.ShouldBe("   at Tests.MyTest() in Tests.cs:line 42");
     }
 
     [TestMethod]
@@ -255,7 +304,10 @@ public class TestingPlatformClientTests
         int? lineStart = null,
         int? lineEnd = null,
         string? typeName = null,
-        string? methodName = null)
+        string? methodName = null,
+        object? durationMilliseconds = null,
+        string? errorMessage = null,
+        string? errorStackTrace = null)
     {
         var node = new Dictionary<string, object?>
         {
@@ -270,6 +322,9 @@ public class TestingPlatformClientTests
         AddIfNotNull(node, "location.line-end", lineEnd);
         AddIfNotNull(node, "location.type", typeName);
         AddIfNotNull(node, "location.method", methodName);
+        AddIfNotNull(node, "time.duration-ms", durationMilliseconds);
+        AddIfNotNull(node, "error.message", errorMessage);
+        AddIfNotNull(node, "error.stacktrace", errorStackTrace);
 
         return new MtpTestNodeUpdate(node, "parent");
     }

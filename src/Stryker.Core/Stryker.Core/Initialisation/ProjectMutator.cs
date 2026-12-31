@@ -10,6 +10,7 @@ using Stryker.Abstractions.ProjectComponents;
 using Stryker.Abstractions.Reporting;
 using Stryker.Abstractions.Options;
 using Stryker.Core.MutationTest;
+using Stryker.TestRunner.Tests;
 
 namespace Stryker.Core.Initialisation;
 
@@ -45,7 +46,10 @@ public class ProjectMutator : IProjectMutator
 
     private void EnrichTestProjectsWithTestInfo(InitialTestRun initialTestRun, ITestProjectsInfo testProjectsInfo)
     {
-        var unitTests = initialTestRun.Result.TestDescriptions.Select(desc => desc.Case);
+        var executedTests = new TestIdentifierList(initialTestRun.Result.ExecutedTests);
+        var unitTests = initialTestRun.Result.TestDescriptions.
+            Where(desc => executedTests.Contains(desc.Id)).
+            Select(desc => desc.Case);
 
         // TestFiles is recomputed (and its distinct hashing reads every test file source) on each access
         var testFiles = testProjectsInfo.TestFiles.ToList();
@@ -54,7 +58,7 @@ public class ProjectMutator : IProjectMutator
         foreach (var unitTest in unitTests)
         {
             // Primary: use location info when the framework provides it (e.g. XUnit v3, TUnit)
-            if (unitTest.LineNumber != Stryker.Abstractions.Testing.ITestCase.LineNumberNotFound
+            if (unitTest.LineNumber != Abstractions.Testing.ITestCase.LineNumberNotFound
                 && TryAddTestByLineNumber(unitTest, testFilesByPath))
             {
                 continue;

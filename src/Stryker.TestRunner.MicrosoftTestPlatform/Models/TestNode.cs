@@ -36,4 +36,16 @@ public sealed record TestNode
 
     [property: JsonPropertyName("location.method")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? LocationMethod = null);
+    string? LocationMethod = null,
+
+    [property: JsonPropertyName("time.duration-ms")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    double? DurationMilliseconds = null,
+
+    [property: JsonPropertyName("error.message")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ErrorMessage = null,
+
+    [property: JsonPropertyName("error.stacktrace")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ErrorStackTrace = null);

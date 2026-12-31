@@ -24,7 +24,7 @@ jobs:
       pull-requests: read
     steps:
         # see https://github.com/marketplace/actions/semantic-pull-request for configuration options
-      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6
+      - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
