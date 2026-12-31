@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   integration-test:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +43,7 @@ jobs:
             category: MTPSolution
           - runtime: netframework
             category: WebApiWithOpenApi
+          - agent: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'no-match' }}
     runs-on: ${{ matrix.agent }}
     env:
       CATEGORY: ${{ matrix.category }}
@@ -66,10 +67,6 @@ jobs:
     steps:
       - name: Check integration test results
         run: |
-          if [ "${{ github.event_name }}" == "pull_request" ]; then
-            echo "Integration tests are skipped for pull requests"
-            exit 0
-          fi
           if [ "${{ needs.integration-test.result }}" != "success" ]; then
             echo "Integration tests failed or were cancelled"
             exit 1
