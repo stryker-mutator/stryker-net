@@ -50,8 +50,9 @@ Or on command line: `-m "!**/*.Generated.cs"`
 ## ExcludeFromCodeCoverage attribute
 
 Mutants inside a class or member marked with `[ExcludeFromCodeCoverage]` are ignored.
+If necessary, you can also use the attribute on a specific method or property to ignore only that member.
+It should work for partial classes as well, so if one part of the class is marked with the attribute, all parts will be ignored.
 
-For a `partial` class, only the part that has the attribute is excluded. Mutants in the other parts of the same class are still tested. C# does not allow the attribute to be repeated on another part, so add a [Stryker comment](#stryker-comments) above the other parts instead.
 
 ```csharp
 // SomeClass.Part1.cs
