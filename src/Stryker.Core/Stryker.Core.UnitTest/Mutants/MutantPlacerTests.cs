@@ -192,6 +192,23 @@ public class MutantPlacerTests : TestBase
 
 
     [TestMethod]
+    public void ShouldInjectEndingBreakAndRestore()
+    {
+        var source = "class Test {int Method(int x) {switch (x) {case 1: while (true) {return x;} default: return 0;}}}";
+        var expected = "class Test {int Method(int x) {switch (x) {case 1: while (true) {return x;} break; default: return 0;}}}";
+
+        CheckMutantPlacerProperlyPlaceAndRemoveHelpers<SwitchSectionSyntax>(source, expected, MutantPlacer.AddEndingBreak);
+    }
+
+    [TestMethod]
+    public void ShouldNotInjectEndingBreakAfterJumpStatement()
+    {
+        var section = SyntaxFactory.ParseStatement("switch (x) {case 1: x++; break;}").DescendantNodes().OfType<SwitchSectionSyntax>().Single();
+
+        MutantPlacer.AddEndingBreak(section).ShouldBeSameAs(section);
+    }
+
+    [TestMethod]
     public void ShouldStaticMarkerInStaticFieldInitializers()
     {
         var codeInjection = new CodeInjection();
