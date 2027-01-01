@@ -396,6 +396,44 @@ public class MicrosoftTestPlatformRunnerPoolTests : TestBase
     }
 
     [TestMethod]
+    public void CaptureCoverage_ShouldOnlyUseOneRunner_WhenOnlySkipUncoveredEnabled()
+    {
+        // Arrange - the aggregate capture is a single test run, so the runners that do not execute it
+        // must neither be switched to coverage mode nor lose their test servers.
+        const string Assembly = "assembly.dll";
+        var harness = new IsolatedCoverageHarness(
+            OptimizationModes.SkipUncoveredMutants,
+            assemblies: new Dictionary<string, string[]> { [Assembly] = ["test-1"] },
+            isolatedCoverage: _ => [],
+            concurrency: 3);
+        using var pool = harness.Pool;
+        var runners = pool.Runners.ToList();
+        runners.ForEach(r => r._assemblyServers[Assembly] = new AssemblyTestServer(Assembly, [], NullLogger.Instance, "test-runner"));
+
+        // The project is queried when the test run starts: stand in for the test host's coverage flush
+        List<MicrosoftTestingPlatformRunner> capturingRunners = [];
+        var project = new Mock<IProjectAndTests>();
+        project.Setup(x => x.GetTestAssemblies()).Returns(Array.Empty<string>()).Callback(() =>
+        {
+            capturingRunners.AddRange(runners.Where(r => r._coverageMode));
+            capturingRunners.ForEach(r => File.WriteAllText(r.GetCoverageFilePath(Assembly), "1,2;2"));
+        });
+
+        // Act
+        var coverage = pool.CaptureCoverage(project.Object).ToList();
+
+        // Assert
+        var capturingRunner = capturingRunners.ShouldHaveSingleItem();
+        runners.Where(r => r._assemblyServers.Count == 0).ShouldHaveSingleItem().ShouldBe(capturingRunner);
+        runners.ShouldAllBe(r => !r._coverageMode);
+        pool.Runners.ShouldBe(runners, ignoreOrder: true);
+
+        var result = coverage.ShouldHaveSingleItem();
+        result.MutationsCovered.ShouldBe([1, 2], ignoreOrder: true);
+        result[2].ShouldBe(MutationTestingRequirements.Static);
+    }
+
+    [TestMethod]
     public void CaptureCoverage_ShouldCaptureEachTestInIsolation_WhenPerTestInIsolationEnabled()
     {
         // Arrange - "perTestInIsolation" (CoverageBasedTest | CaptureCoveragePerTest) must route to the

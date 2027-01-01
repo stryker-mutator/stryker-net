@@ -124,64 +124,46 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
     {
         _logger.LogInformation("Starting aggregate coverage capture for MTP runner");
 
-        // Enable coverage mode on all runners
-        foreach (var runner in _allRunners)
+        // All tests run on a single runner, so the other runners don't need to be recycled
+        var (coveredMutants, staticMutants) = RunThisAsync(async runner =>
         {
             runner.SetCoverageMode(true);
-        }
 
-        try
-        {
-            // Run all tests with coverage tracking enabled
-            var testResult = RunThisAsync(runner => runner.InitialTestAsync(project)).GetAwaiter().GetResult();
-
-            if (testResult.FailingTests.IsEveryTest)
+            try
             {
-                _logger.LogWarning("Coverage test run failed: {Message}", testResult.ResultMessage);
-            }
+                // Run all tests with coverage tracking enabled
+                var testResult = await runner.InitialTestAsync(project).ConfigureAwait(false);
 
-            // Reset test processes to trigger coverage file flush (process exit writes coverage)
-            ResetTestProcesses();
-
-            // Aggregate coverage data from all runners
-            var allCoveredMutants = new HashSet<int>();
-            var allStaticMutants = new HashSet<int>();
-
-            foreach (var runner in _availableRunners)
-            {
-                var (coveredMutants, staticMutants) = runner.ReadCoverageData();
-                foreach (var mutantId in coveredMutants)
+                if (testResult.FailingTests.IsEveryTest)
                 {
-                    allCoveredMutants.Add(mutantId);
+                    _logger.LogWarning("Coverage test run failed: {Message}", testResult.ResultMessage);
                 }
-                foreach (var mutantId in staticMutants)
-                {
-                    allStaticMutants.Add(mutantId);
-                }
+
+                // Reset test processes to trigger coverage file flush (process exit writes coverage)
+                await runner.ResetServerAsync().ConfigureAwait(false);
+
+                return runner.ReadCoverageData();
             }
-
-            _logger.LogInformation("Aggregate coverage capture complete: {CoveredCount} mutations covered, {StaticCount} static mutations",
-                allCoveredMutants.Count, allStaticMutants.Count);
-
-            // For cumulative coverage, we return a single coverage result that applies to all tests
-            // Each test is assumed to cover all the mutations that were covered during the full test run
-            // Static mutants are marked as such for proper handling during mutation testing
-            return _testDescriptions.Values.Select(testDescription =>
-                CoverageRunResult.Create(
-                    testDescription.Id,
-                    CoverageConfidence.Normal,
-                    allCoveredMutants,
-                    allStaticMutants,
-                    []));
-        }
-        finally
-        {
-            // Disable coverage mode on all runners for subsequent mutation testing
-            foreach (var runner in _availableRunners)
+            finally
             {
+                // Disable coverage mode for subsequent mutation testing (this also deletes the coverage files)
                 runner.SetCoverageMode(false);
             }
-        }
+        }).GetAwaiter().GetResult();
+
+        _logger.LogInformation("Aggregate coverage capture complete: {CoveredCount} mutations covered, {StaticCount} static mutations",
+            coveredMutants.Count, staticMutants.Count);
+
+        // For cumulative coverage, we return a single coverage result that applies to all tests
+        // Each test is assumed to cover all the mutations that were covered during the full test run
+        // Static mutants are marked as such for proper handling during mutation testing
+        return _testDescriptions.Values.Select(testDescription =>
+            CoverageRunResult.Create(
+                testDescription.Id,
+                CoverageConfidence.Normal,
+                coveredMutants,
+                staticMutants,
+                []));
     }
 
     /// <summary>
