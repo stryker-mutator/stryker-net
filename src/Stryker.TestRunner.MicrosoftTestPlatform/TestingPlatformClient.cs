@@ -26,6 +26,8 @@ internal sealed class TestingPlatformClient : ITestingPlatformClient
 
     public int ExitCode => _processHandler.ExitCode;
 
+    public bool SupportsDiscovery => _client.Capabilities is { SupportsDiscovery: true };
+
     public async Task<int> WaitServerProcessExitAsync()
     {
         await _processHandler.WaitForExitAsync();

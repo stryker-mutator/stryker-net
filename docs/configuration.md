@@ -236,6 +236,11 @@ Available options:
 
 The MTP test runner is a modern alternative that provides better performance in certain scenarios and supports newer testing frameworks like TUnit. However, it's still in preview and may have limitations compared to the VsTest runner.
 
+The MTP test runner doesn't support test applications that run their tests in a child process. For the mutation test run, remove what needs one from `testconfig.json`:
+
+* Options such as `hangdump`, `crashdump`, `coverage` and `report-trx`, along with the ones that belong to them.
+* The `environmentVariables` section. Set the variables where you start Stryker instead.
+
 ### `mutation-level` &lt;`level`&gt;
 
 Default: `Standard`  

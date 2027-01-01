@@ -191,6 +191,7 @@ public class MicrosoftTestingPlatformRunnerTests
     {
         var client = new Mock<ITestingPlatformClient>();
         client.Setup(x => x.InitializeAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        client.SetupGet(x => x.SupportsDiscovery).Returns(true);
         client.Setup(x => x.ExitAsync(true)).Returns(Task.CompletedTask);
         client.Setup(x => x.WaitServerProcessExitAsync()).ReturnsAsync(0);
         var process = new Mock<ITestServerProcess>();
