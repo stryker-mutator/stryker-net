@@ -22,17 +22,25 @@ public class CsharpMutationProcess : IMutationProcess
     private readonly ILogger _logger;
     private readonly IFileSystem _fileSystem;
 
-    public CsharpMutationProcess(
-        IFileSystem fileSystem,
+    public CsharpMutationProcess(IFileSystem fileSystem,
         ILogger<CsharpMutationProcess> logger)
     {
         _fileSystem = fileSystem ?? new FileSystem();
         _logger = logger;
     }
 
+    public void SetFilter(IMutantFilter filter) => _mutantFilter = filter;
+
     public void Mutate(MutationTestInput input, IStrykerOptions options)
     {
         _options = options;
+        _mutantFilter ??= MutantFilterFactory.Create(_options, input);
+        if (!_mutantFilter.Init(options))
+        {
+            // filters aborted the run
+            _logger.LogInformation("A filter has aborted the run, no mutants will be created");
+            return;
+        }
         var projectInfo = (ProjectComponent) input.SourceProjectInfo.ProjectContents;
         var orchestrator = new CsharpMutantOrchestrator(new MutantPlacer(input.SourceProjectInfo.CodeInjector), options: _options);
         var compilingProcess = new CsharpCompilingProcess(input, options: _options);
@@ -46,6 +54,7 @@ public class CsharpMutationProcess : IMutationProcess
             var mutatedSyntaxTree = orchestrator.Mutate(file.SyntaxTree, semanticModels[file]);
             // Add the mutated syntax tree for compilation
             file.MutatedSyntaxTree = mutatedSyntaxTree;
+            file.SemanticModel = semanticModels[file];
             if (_options.DiagMode)
             {
                 _logger.LogTrace("Mutated {FullPath}:{NewLine}{MutatedSyntaxTree}",
@@ -67,8 +76,31 @@ public class CsharpMutationProcess : IMutationProcess
         var projectInfo = (ProjectComponent)info.ProjectContents;
         using var ms = new MemoryStream();
         using var msForSymbols = _options.DiagMode ? new MemoryStream() : null;
-        // compile the mutated syntax trees
-        var compileResult = compilingProcess.Compile(ms, msForSymbols);
+        // compile the mutated syntax trees1
+        CompilingProcessResult compileResult;
+        try
+        {
+            compileResult = compilingProcess.Compile(ms, msForSymbols);
+        }
+        catch (Exception)
+        {
+            // mark all mutants as CompileError if the compilation failed
+            foreach (var mutant in projectInfo.Mutants.Where(x => x.ResultStatus != MutantStatus.Ignored))
+            {
+                mutant.ResultStatus = MutantStatus.CompileError;
+                mutant.ResultStatusReason = "Stryker failed to compile the mutated project";
+            }
+
+            throw;
+        }
+        finally
+        {
+            // ensure we keep track of any compilation problems, even if the compilation was successful
+            foreach (var problem in compilingProcess.Problems)
+            {
+                input.SourceProjectInfo.LogError(problem);
+            }
+        }
 
         foreach (var testProject in info.TestProjectsInfo.AnalyzerResults)
         {
@@ -116,7 +148,6 @@ public class CsharpMutationProcess : IMutationProcess
 
     public void FilterMutants(MutationTestInput input)
     {
-        _mutantFilter ??= MutantFilterFactory.Create(_options, input);
         foreach (var file in input.SourceProjectInfo.ProjectContents.GetAllFiles())
         {
             // CompileError is a final status and can not be changed during filtering.

@@ -23,9 +23,10 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
     steps:
       - name: Publish unit test results
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3
         with:
           artifact: '/unit-test-results-(.*)/'
           name: 'Unit Tests ($1)'
           path: '*.trx'
           reporter: dotnet-trx
+          fail-on-empty: ${{ github.event.workflow_run.conclusion == 'failure' }}

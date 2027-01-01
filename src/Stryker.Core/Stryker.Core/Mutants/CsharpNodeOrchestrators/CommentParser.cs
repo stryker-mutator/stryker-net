@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
@@ -32,26 +33,26 @@ internal static class CommentParser
             comment = "Ignored via code comment.";
         }
 
-        var disable = match.Groups[ModeGroup].Value.ToLower() switch
+        var disable = match.Groups[ModeGroup].Value.ToLowerInvariant() switch
         {
             "disable" => true,
             _ => false,
         };
 
-        Mutator[] filteredMutators;
-        if (match.Groups[MutatorsGroup].Value.ToLower().Trim() == "all")
+        List<Mutator> filteredMutators;
+        if (match.Groups[MutatorsGroup].Value.ToLowerInvariant().Trim() == "all")
         {
-            filteredMutators = Enum.GetValues<Mutator>();
+            filteredMutators = [.. Enum.GetValues<Mutator>()];
         }
         else
         {
-            var labels = match.Groups[MutatorsGroup].Value.ToLower().Split(',');
-            filteredMutators = new Mutator[labels.Length];
+            var labels = match.Groups[MutatorsGroup].Value.ToLowerInvariant().Split(',');
+            filteredMutators = new List<Mutator>();
             for (var i = 0; i < labels.Length; i++)
             {
                 if (Enum.TryParse<Mutator>(labels[i], true, out var value))
                 {
-                    filteredMutators[i] = value;
+                    filteredMutators.Add(value);
                 }
                 else
                 {
@@ -65,7 +66,7 @@ internal static class CommentParser
             }
         }
 
-        return context.FilterMutators(disable, filteredMutators, match.Groups[OnceGroup].Value.ToLower() == "once", comment);
+        return context.FilterMutators(disable, filteredMutators.ToArray(), match.Groups[OnceGroup].Value.ToLowerInvariant() == "once", comment);
     }
 
     public static MutationContext ParseNodeLeadingComments(SyntaxNode node, MutationContext context)

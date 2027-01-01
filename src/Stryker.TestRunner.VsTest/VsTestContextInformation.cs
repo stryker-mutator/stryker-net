@@ -21,7 +21,7 @@ namespace Stryker.TestRunner.VsTest;
 /// <summary>
 ///     Handles VsTest setup and configuration.
 /// </summary>
-public sealed class VsTestContextInformation : IDisposable
+public sealed class VsTestContextInformation: IDisposable
 {
     private readonly IFileSystem _fileSystem;
     private readonly Func<string, IStrykerTestHostLauncher> _hostBuilder;
@@ -52,7 +52,7 @@ public sealed class VsTestContextInformation : IDisposable
     /// <summary>
     /// Log folder path
     /// </summary>
-    public string LogPath =>
+    private string LogPath =>
         Options.OutputPath == null ? "logs" : _fileSystem.Path.Combine(Options.OutputPath, "logs");
 
     /// <param name="options">Configuration options</param>
@@ -121,15 +121,14 @@ public sealed class VsTestContextInformation : IDisposable
     }
 
     /// <summary>
-    ///     Builds a new process launcher used for a test session.
+    /// Builds a new process launcher used for a test session.
     /// </summary>
     /// <param name="runnerId">Name of the instance to create (used in log files)</param>
     /// <returns>a <see cref="IStrykerTestHostLauncher" /> </returns>
     public IStrykerTestHostLauncher BuildHostLauncher(string runnerId) => _hostBuilder(runnerId);
 
-    private IVsTestConsoleWrapper BuildActualVsTestWrapper(ConsoleParameters parameters) =>
-        new VsTestConsoleWrapper(_vsTestHelper.GetCurrentPlatformVsTestToolPath(),
-            parameters);
+    private VsTestConsoleWrapper BuildActualVsTestWrapper(ConsoleParameters parameters) =>
+        new(_vsTestHelper.GetCurrentPlatformVsTestToolPath(), parameters);
 
     private ConsoleParameters DetermineConsoleParameters(string runnerId)
     {
@@ -170,29 +169,41 @@ public sealed class VsTestContextInformation : IDisposable
         return result;
     }
 
+    public void RemoveIgnoredExplicitTests()
+    {
+        var ignoredTests = VsTests.Where(t => t.Value.IsExplicit && t.Value.IsIgnored).Select(t => t.Key).ToList();
+        foreach (var testId in ignoredTests)
+        {
+            TestsPerSource[VsTests[testId].Case.Source].Remove(testId);
+            VsTests.Remove(testId);
+        }
+    }
+
     // keeps only test assemblies which have tests.
     public IEnumerable<string> GetValidSources(IEnumerable<string> sources) =>
         sources.Where(s => TestsPerSource.TryGetValue(s, out var result) && result.Count > 0);
 
     public bool AddTestSource(string source, string frameworkVersion = null, string platform = null)
     {
+        if (TestsPerSource.TryGetValue(source, out var value))
+        {
+            return value.Count > 0;
+        }
+
         if (!_fileSystem.File.Exists(source))
         {
             throw new InputException(
                 $"The test project binaries could not be found at {source}, exiting...");
         }
 
-        if (!TestsPerSource.ContainsKey(source))
+        try
         {
-            try
-            {
-                DiscoverTestsInSources(source, frameworkVersion, platform);
-            }
-            catch (Exception ex) when (ex is not InputException && ex is not OperationCanceledException)
-            {
-                _logger.LogError(ex, "Test discovery failed for assembly {Assembly}", source);
-                throw new InputException($"Test discovery failed for assembly '{source}'.", ex.Message);
-            }
+            DiscoverTestsInSources(source, frameworkVersion, platform);
+        }
+        catch (Exception ex) when (ex is not InputException && ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Test discovery failed for assembly {Assembly}", source);
+            throw new InputException($"Test discovery failed for assembly '{source}'.", ex.Message);
         }
 
         return TestsPerSource[source].Count > 0;
@@ -213,7 +224,7 @@ public sealed class VsTestContextInformation : IDisposable
                 _logger.LogDebug("TestDiscoverer: Discovery settings: {discoverySettings}", settings);
                 _logger.LogError("TestDiscoverer: Test discovery failed for {Assembly}: {Messages}",
                     newSource, string.Join(Environment.NewLine, messages));
-                throw new InputException($"Test discovery failed for assembly '{newSource}'.",
+                    throw new InputException($"Test discovery failed for assembly '{newSource}'.",
                     handler.Aborted
                         ? string.Join(Environment.NewLine, messages.Prepend("Test discovery was aborted."))
                         : string.Join(Environment.NewLine, messages));
