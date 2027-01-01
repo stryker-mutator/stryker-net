@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -18,6 +19,12 @@ public class IsPatternExpressionMutator : MutatorBase<IsPatternExpressionSyntax>
     /// </summary>
     public override IEnumerable<Mutation> ApplyMutations(IsPatternExpressionSyntax node, SemanticModel semanticModel)
     {
+        // negating a pattern that declares a variable leaves it unassigned where the code uses it
+        if (node.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().Any())
+        {
+            yield break;
+        }
+
         yield return ReverseRootPattern(node);
     }
 

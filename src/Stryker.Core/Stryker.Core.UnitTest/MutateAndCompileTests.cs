@@ -41,7 +41,7 @@ public static class Consumer
     {
 #pragma warning disable MYEXP001
         return key switch {
-            { } k when Experimental.Find(k) is { } found => found.Length,
+            { } k => Experimental.Find(k) is { } found ? found.Length : 0,
             _ => 0
         };
 #pragma warning restore MYEXP001
