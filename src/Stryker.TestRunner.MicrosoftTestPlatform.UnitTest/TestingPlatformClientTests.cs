@@ -29,6 +29,18 @@ public class TestingPlatformClientTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SupportsDiscovery_ReturnsWhatTheServerSaid(bool supportsDiscovery)
+    {
+        _mtpClient.SetupGet(client => client.Capabilities)
+            .Returns(CreateCapabilities(supportsDiscovery));
+        using var client = CreateClient();
+
+        client.SupportsDiscovery.ShouldBe(supportsDiscovery);
+    }
+
+    [TestMethod]
     public async Task DiscoverTestsAsync_MapsSourceClientUpdates()
     {
         var sourceUpdate = CreateUpdate(
@@ -285,12 +297,12 @@ public class TestingPlatformClientTests
             client => client.TestNodesUpdated += null,
             new MtpTestNodeUpdateEventArgs(Guid.NewGuid(), updates));
 
-    private static MtpServerCapabilities CreateCapabilities()
+    private static MtpServerCapabilities CreateCapabilities(bool supportsDiscovery = true)
         => new(
             serverProcessId: 1,
             serverName: "test-server",
             serverVersion: "1.0.0",
-            supportsDiscovery: true,
+            supportsDiscovery: supportsDiscovery,
             multiRequestSupport: false,
             vstestProviderSupport: false,
             supportsAttachments: false,

@@ -42,6 +42,7 @@ public class AssemblyTestServerTests
             .Returns(_client.Object);
         _client.Setup(client => client.InitializeAsync(It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
+        _client.SetupGet(client => client.SupportsDiscovery).Returns(true);
         _client.Setup(client => client.ExitAsync(true)).Returns(Task.CompletedTask);
         _client.Setup(client => client.WaitServerProcessExitAsync()).ReturnsAsync(0);
     }
@@ -101,6 +102,43 @@ public class AssemblyTestServerTests
         server.IsInitialized.ShouldBeFalse();
         _listener.Verify(listener => listener.Stop(), Times.Once);
         _process.Verify(process => process.Dispose(), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_WhenServerDoesNotSupportDiscovery_ExplainsItAndKillsTheProcess()
+    {
+        _client.SetupGet(client => client.SupportsDiscovery).Returns(false);
+        using var server = CreateServer();
+
+        var exception = await Should.ThrowAsync<InputException>(() => server.StartAsync());
+
+        exception.Message.ShouldContain("assembly.dll");
+        exception.Message.ShouldContain("child process");
+        exception.Details.ShouldContain("testconfig.json");
+        server.IsInitialized.ShouldBeFalse();
+        _processHandle.Verify(process => process.Kill(), Times.Once);
+        _client.Verify(client => client.ExitAsync(It.IsAny<bool>()), Times.Never);
+        _client.Verify(client => client.Dispose(), Times.Once);
+        _process.Verify(process => process.Dispose(), Times.Once);
+        _listener.Verify(listener => listener.Stop(), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_WhenServerDoesNotSupportDiscovery_KillsTheProcessOnlyAfterItsChildConnected()
+    {
+        var childConnection = new TaskCompletionSource<TcpClient>();
+        _listener.SetupSequence(listener => listener.AcceptConnectionAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TcpClient())
+            .Returns(childConnection.Task);
+        _client.SetupGet(client => client.SupportsDiscovery).Returns(false);
+        using var server = CreateServer();
+
+        var start = server.StartAsync();
+
+        _processHandle.Verify(process => process.Kill(), Times.Never);
+        childConnection.SetResult(new TcpClient());
+        await Should.ThrowAsync<InputException>(() => start);
+        _processHandle.Verify(process => process.Kill(), Times.Once);
     }
 
     [TestMethod]

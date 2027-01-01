@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Stryker.Abstractions.Exceptions;
 using Stryker.Abstractions.Options;
 using Stryker.TestRunner.MicrosoftTestPlatform.Models;
 
@@ -92,6 +93,19 @@ internal sealed class AssemblyTestServer : IDisposable
             }
 
             await _client.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            if (!_client.SupportsDiscovery)
+            {
+                // This is only the parent of the process with the tests. It doesn't read an exit notification, so it has
+                // to be killed, but not before its child has connected: a child that just starts would be left running.
+                await Task.WhenAny(_process.WaitForExitAsync(), _listener.AcceptConnectionAsync(cancellationToken), connectionTimeout).ConfigureAwait(false);
+                await StopAsync(force: true).ConfigureAwait(false);
+                throw new InputException(
+                    $"Test application '{Path.GetFileName(_assembly)}' runs its tests in a child process, which Stryker does not support.",
+                    "Hang dumps, crash dumps, code coverage, test reports and environment variables from testconfig.json need that child process. " +
+                    "For the mutation test run, remove options such as 'hangdump', 'crashdump', 'coverage' and 'report-trx', along with the ones " +
+                    "that belong to them, and the 'environmentVariables' section from testconfig.json.");
+            }
+
             _isInitialized = true;
 
             _logger.LogDebug("{RunnerId}: Test server started successfully for {Assembly}", _runnerId, _assembly);

@@ -7,6 +7,12 @@ namespace Stryker.TestRunner.MicrosoftTestPlatform;
 /// </summary>
 public interface ITestingPlatformClient : IDisposable
 {
+    /// <summary>
+    /// What the server said when it was initialized. False means that it runs the tests in a child process
+    /// and never answers a discovery or run request itself.
+    /// </summary>
+    bool SupportsDiscovery { get; }
+
     Task InitializeAsync(CancellationToken cancellationToken = default);
     Task ExitAsync(bool gracefully = true);
     Task<int> WaitServerProcessExitAsync();
