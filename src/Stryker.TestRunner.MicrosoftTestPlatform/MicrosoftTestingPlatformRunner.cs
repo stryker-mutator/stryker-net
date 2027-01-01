@@ -1019,7 +1019,7 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         }
     }
 
-    private sealed class TestRunAccumulator
+    private sealed class    TestRunAccumulator
     {
         private readonly List<string> _executedTests = [];
         private readonly List<string> _failedTests = [];
@@ -1070,6 +1070,7 @@ public class MicrosoftTestingPlatformRunner : IDisposable
             }
 
             _failedTests.AddRange(result.FailingTests.GetIdentifiers());
+            TimedOutTests.AddRange(result.TimedOutTests.GetIdentifiers());
             TotalDuration += result.Duration;
             _messages.AddRange(result.Messages ?? []);
 

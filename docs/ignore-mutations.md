@@ -50,8 +50,9 @@ Or on command line: `-m "!**/*.Generated.cs"`
 ## ExcludeFromCodeCoverage attribute
 
 Mutants inside a class or member marked with `[ExcludeFromCodeCoverage]` are ignored.
+If necessary, you can also use the attribute on a specific method or property to ignore only that member.
+It should work for partial classes as well, so if one part of the class is marked with the attribute, all parts will be ignored.
 
-For a `partial` class, only the part that has the attribute is excluded. Mutants in the other parts of the same class are still tested. C# does not allow the attribute to be repeated on another part, so add a [Stryker comment](#stryker-comments) above the other parts instead.
 
 ```csharp
 // SomeClass.Part1.cs
@@ -76,17 +77,22 @@ It's also possible to filter mutants at the source code level using special comm
 
 The syntax for the comments is: `Stryker [disable|restore][once][all| mutator list][: reason for disabling]`
 
-`// Stryker disable all` Marks all mutants as ignored from that line on.
+`// Stryker disable all` Marks all mutants as ignored from that line on, until either the end of the block or until a `// Stryker restore all` comment is encountered.
 
 `// Stryker restore all` re-enables all mutants from that line on.
 
 `// Stryker disable once all` will mark mutants as ignored for next line only.
 
-`// Stryker disable all: we do not want to test this` will mark mutations on the next line as ignored with comment: 'we do not want to test this'.
+`// Stryker disable once all: we do not want to test this` will mark mutations on the next line as ignored with comment: 'we do not want to test this'.
 
 `// Stryker disable once Arithmetic,Update` will only disable Arithmetic and Update mutants on the next line.
 
 For the complete list of the types of mutators you may ignore, check out the [mutations](./mutations.md) page. For each mutator, use the name in parentheses. For example: to ignore `Boolean Literals (boolean)`, comment `// Stryker disable once Boolean`.
+
+Notes:
+- this paragraph refers to _lines_, but the actual scope is linked to the next _syntax construct_ (statement, block, method, class, argument...).
+- placing a Stryker comment before a method signature or class declaration will apply to the whole method or class.
+- Stryker comments never cross a member declaration boundary. So if you place a comment before a method, it will not apply to the next method or property.
 
 ### Why ignore specific mutations?
 

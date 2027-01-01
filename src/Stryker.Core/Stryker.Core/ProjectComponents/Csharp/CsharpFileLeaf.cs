@@ -24,7 +24,10 @@ public class CsharpFileLeaf : ProjectComponent, IFileLeaf
     public override IEnumerable<SyntaxTree> CompilationSyntaxTrees => MutatedSyntaxTrees;
 
     public override IEnumerable<SyntaxTree> MutatedSyntaxTrees => [MutatedSyntaxTree ?? SyntaxTree];
+
     public override IEnumerable<SyntaxTree> UnmutatedSyntaxTrees => [SyntaxTree];
+
+    public SemanticModel? SemanticModel { get; set; }
 
     public override string ToString() => SourceCode ?? "<empty>";
 
