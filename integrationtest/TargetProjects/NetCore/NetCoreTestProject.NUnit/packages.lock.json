@@ -14,9 +14,9 @@
       },
       "NUnit": {
         "type": "Direct",
-        "requested": "[4.6.1, )",
-        "resolved": "4.6.1",
-        "contentHash": "xS4+YaBFUv1r8bcAbjitSfYaRZGfMwUiMdiaRziBXZpKgVxKDSHhjUn0mV5mObHGZRZq6eNa+WFWr3g8grj66A=="
+        "requested": "[5.1.0, )",
+        "resolved": "5.1.0",
+        "contentHash": "a9R9lTEDozHuM6eMUiBglZ0uSImFSpACXqk2JEC5YmXnhRFrRnDutDdczh3PGdxSya9g/TW+nDT2Fk7QHeCfRg=="
       },
       "NUnit3TestAdapter": {
         "type": "Direct",
@@ -128,7 +128,7 @@
       "targetproject": {
         "type": "Project",
         "dependencies": {
-          "Library": "[5.2.0, )",
+          "Library": "[1.0.0, )",
           "Microsoft.CodeAnalysis.Common": "[5.12.0, )",
           "Serilog": "[4.4.2, )"
         }
