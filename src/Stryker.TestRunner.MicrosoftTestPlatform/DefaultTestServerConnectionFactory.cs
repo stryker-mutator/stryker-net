@@ -173,16 +173,20 @@ internal sealed class DefaultTestServerConnectionFactory : ITestServerConnection
 
         var formatter = MtpServerConnector.CreateFormatter();
         var connection = MtpServerConnector.CreateConnection(tcpClient, formatter, clientLogger);
-        var client = new MtpServerClient(connection, new MtpServerClientOptions
-        {
-            ClientName = "Stryker.NET",
-            ClientVersion = typeof(TestingPlatformClient).Assembly.GetName().Version?.ToString() ?? "0.0.0",
-            IsStateful = true,
-            Logger = clientLogger
-        });
+        var client = new MtpServerClient(connection, CreateClientOptions(clientLogger));
 
         return new TestingPlatformClient(client, processHandle, logger);
     }
+
+    // IsStateful stays undeclared: test frameworks treat a stateful client as an IDE. xUnit v3 then omits
+    // the result of explicit tests it skips and runs them when they are requested by UID, as per-test
+    // coverage capture does; MSTest and the VSTest bridge switch to design mode.
+    internal static MtpServerClientOptions CreateClientOptions(IMtpClientLogger clientLogger) => new()
+    {
+        ClientName = "Stryker.NET",
+        ClientVersion = typeof(TestingPlatformClient).Assembly.GetName().Version?.ToString() ?? "0.0.0",
+        Logger = clientLogger
+    };
 
     private sealed class TcpTestServerListener(TcpListener listener) : ITestServerListener
     {

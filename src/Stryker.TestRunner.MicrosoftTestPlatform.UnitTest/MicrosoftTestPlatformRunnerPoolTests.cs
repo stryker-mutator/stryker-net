@@ -141,6 +141,38 @@ public class MicrosoftTestPlatformRunnerPoolTests : TestBase
         result.FailingTests.IsEveryTest.ShouldBeTrue();
     }
 
+    [TestMethod, Timeout(5000)]
+    public async Task InitialTest_ExcludesExplicitTestsThatDidNotRun()
+    {
+        const string assembly = "/path/to/tests.dll";
+        var options = new Mock<IStrykerOptions>();
+        options.Setup(x => x.Concurrency).Returns(1);
+        var runnerFactory = new Mock<ISingleRunnerFactory>();
+        runnerFactory.Setup(x => x.CreateRunner(
+                It.IsAny<int>(),
+                It.IsAny<Dictionary<string, List<TestNode>>>(),
+                It.IsAny<Dictionary<string, MtpTestDescription>>(),
+                It.IsAny<TestSet>(),
+                It.IsAny<object>(),
+                It.IsAny<ILogger>(),
+                It.IsAny<IStrykerOptions>()))
+            .Returns<int, Dictionary<string, List<TestNode>>, Dictionary<string, MtpTestDescription>, TestSet, object, ILogger, IStrykerOptions>(
+                (_, testsByAssembly, testDescriptions, testSet, discoveryLock, _, _) =>
+                {
+                    ReportingSubsetRunner.Discover(testsByAssembly, testDescriptions, testSet, assembly, ["t1", "t2", "explicit"], ["explicit"]);
+                    return new ReportingSubsetRunner(testsByAssembly, testDescriptions, testSet, discoveryLock,
+                        new HashSet<string> { "t1", "t2" });
+                });
+        using var pool = new MicrosoftTestPlatformRunnerPool(options.Object, NullLogger.Instance, runnerFactory.Object);
+        var project = new Mock<IProjectAndTests>();
+        project.Setup(x => x.GetTestAssemblies()).Returns([assembly]);
+        pool.GetTests(project.Object).Count.ShouldBe(3);
+
+        await pool.InitialTestAsync(project.Object);
+
+        pool.GetTests(project.Object).Count.ShouldBe(2);
+    }
+
     [TestMethod]
     public void CaptureCoverage_ShouldReturnEmptyCoverage_WhenNoTestsDiscovered()
     {

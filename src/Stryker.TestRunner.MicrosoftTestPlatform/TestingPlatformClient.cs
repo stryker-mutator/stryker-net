@@ -8,6 +8,8 @@ internal sealed class TestingPlatformClient : ITestingPlatformClient
 {
     private const string LocationType = "location.type";
     private const string LocationMethod = "location.method";
+    private const string Traits = "traits";
+    private const string ExplicitTrait = "Explicit";
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(3);
 
     private readonly IMtpServerClient _client;
@@ -131,13 +133,20 @@ internal sealed class TestingPlatformClient : ITestingPlatformClient
             GetString(update.Node, LocationMethod),
             update.DurationInMilliseconds,
             update.ErrorMessage,
-            update.ErrorStackTrace);
+            update.ErrorStackTrace,
+            HasTrait(update.Node, ExplicitTrait));
 
         return new TestNodeUpdate(node, update.ParentUid ?? string.Empty);
     }
 
     private static string? GetString(IReadOnlyDictionary<string, object?> properties, string key)
         => properties.TryGetValue(key, out var value) ? value as string : null;
+
+    // NUnit marks [Explicit] tests with an "Explicit" trait: [{ "Explicit": "" }].
+    private static bool HasTrait(IReadOnlyDictionary<string, object?> properties, string name)
+        => properties.TryGetValue(Traits, out var traits)
+           && traits is IEnumerable<object?> entries
+           && entries.OfType<IDictionary<string, object?>>().Any(trait => trait.ContainsKey(name));
 
     private void OnLogReceived(object? sender, MtpLogEventArgs eventArgs)
         => _logger.LogDebug(

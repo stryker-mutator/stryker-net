@@ -20,5 +20,7 @@ public class TestSet : ITestSet
 
     public void RegisterTest(ITestDescription test) => _tests[test.Id] = test;
 
+    public void RemoveTest(string id) => _tests.Remove(id);
+
     public IEnumerable<ITestDescription> Extract(IEnumerable<string> ids) => ids?.Select(i => _tests[i]) ?? Enumerable.Empty<ITestDescription>();
 }

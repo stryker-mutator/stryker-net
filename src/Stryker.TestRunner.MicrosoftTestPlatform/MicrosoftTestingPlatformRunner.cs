@@ -933,6 +933,63 @@ public class MicrosoftTestingPlatformRunner : IDisposable
         }
     }
 
+    /// <summary>
+    /// Forgets the discovered tests of <paramref name="assemblies"/> that the framework flagged as explicit and
+    /// that reported no result in the initial test run, the MTP counterpart of what #4040 does for VsTest.
+    /// NUnit flags <c>[Explicit]</c> tests with an <c>Explicit</c> trait and, when they are requested alongside
+    /// other tests, neither runs nor reports them. Left in place, they keep every later session's executed count
+    /// below the discovered count, so a mutant assessed by every test (static mutants, Dubious coverage) stays
+    /// Pending; and per-test coverage capture, which requests one test at a time, would run them. Tests that
+    /// are not flagged explicit are kept even without a result, so other missing results stay visible.
+    /// </summary>
+    internal void ExcludeExplicitTestsNotRunInInitialRun(IReadOnlyList<string> assemblies, ITestRunResult initialRun)
+    {
+        // A crashed or timed-out run says nothing about which tests can run; every test ran needs no pruning.
+        if (initialRun.FailingTests.IsEveryTest || initialRun.SessionHadRuntimeIssue || initialRun.SessionTimedOut
+            || initialRun.ExecutedTests.IsEveryTest)
+        {
+            return;
+        }
+
+        var executed = initialRun.ExecutedTests.GetIdentifiers().ToHashSet();
+        var excluded = new List<TestNode>();
+        lock (_discoveryLock)
+        {
+            foreach (var assembly in assemblies)
+            {
+                if (!_testsByAssembly.TryGetValue(assembly, out var tests))
+                {
+                    continue;
+                }
+
+                var notRunExplicit = tests.Where(t => t.IsExplicit && !executed.Contains(t.Uid)).ToList();
+                if (notRunExplicit.Count == 0)
+                {
+                    continue;
+                }
+
+                excluded.AddRange(notRunExplicit);
+                // Replaced, not changed in place: a session may still be enumerating the old list.
+                _testsByAssembly[assembly] = tests.Except(notRunExplicit).ToList();
+            }
+
+            foreach (var test in excluded)
+            {
+                _testDescriptions.Remove(test.Uid);
+                _testSet.RemoveTest(test.Uid);
+            }
+        }
+
+        if (excluded.Count > 0)
+        {
+            _logger.LogInformation(
+                "{ExcludedCount} explicit test(s) did not run in the initial test run and are excluded from mutation testing: {ExcludedTests}{More}",
+                excluded.Count,
+                string.Join(", ", excluded.Take(5).Select(t => t.DisplayName)),
+                excluded.Count > 5 ? ", ..." : string.Empty);
+        }
+    }
+
     internal TimeSpan? CalculateAssemblyTimeout(List<TestNode> discoveredTests, ITimeoutValueCalculator timeoutCalc, string assembly, IReadOnlyList<IMutant>? mutants = null)
     {
         // Estimates the run time of a set of tests based on their initial (unmutated) run time.

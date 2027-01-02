@@ -94,7 +94,12 @@ public sealed class MicrosoftTestPlatformRunnerPool : ITestRunner
             return new TestRunResult(false, "No test assemblies found");
         }
 
-        var results = await RunThisAsync(runner => runner.InitialTestAsync(project)).ConfigureAwait(false);
+        var results = await RunThisAsync(async runner =>
+        {
+            var initialRun = await runner.InitialTestAsync(project).ConfigureAwait(false);
+            runner.ExcludeExplicitTestsNotRunInInitialRun(assemblies, initialRun);
+            return initialRun;
+        }).ConfigureAwait(false);
 
         // reset all test processes after the initial test run
         ResetTestProcesses();
