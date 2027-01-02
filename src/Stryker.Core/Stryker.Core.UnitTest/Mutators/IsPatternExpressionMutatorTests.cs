@@ -51,6 +51,33 @@ public class IsPatternExpressionMutatorTests : TestBase
         result.ShouldBeEmpty();
     }
 
+    [TestMethod]
+    [DataRow("o is string s")]
+    [DataRow("o is not string s")]
+    [DataRow("o is var v")]
+    [DataRow("o is { } v")]
+    [DataRow("o is int i and > 0")]
+    public void ShouldNotMutatePatternsThatDeclareVariables(string isExpression)
+    {
+        var target = new IsPatternExpressionMutator();
+
+        var expression = (IsPatternExpressionSyntax)SyntaxFactory.ParseExpression(isExpression);
+
+        target.ApplyMutations(expression, null).ShouldBeEmpty();
+    }
+
+    [TestMethod]
+    [DataRow("o is { }", "o is not { }")]
+    [DataRow("o is { } _", "o is not { } _")]
+    public void ShouldMutatePatternsWithoutDeclaredVariables(string isExpression, string expected)
+    {
+        var target = new IsPatternExpressionMutator();
+
+        var expression = (IsPatternExpressionSyntax)SyntaxFactory.ParseExpression(isExpression);
+
+        target.ApplyMutations(expression, null).Single().ReplacementNode.ToString().ShouldBe(expected);
+    }
+
     private IsPatternExpressionSyntax GenerateSimpleConstantPattern(bool isNotPattern)
     {
         var tree = CSharpSyntaxTree.ParseText($@"
